@@ -11,10 +11,10 @@ interface InjeraBakeTransitionProps {
 interface Pore {
   x: number;
   y: number;
-  r: number;
   maxR: number;
-  bornAt: number; // radial distance from origin when the pore starts popping
-  delayMs: number;
+  distFromOrigin: number;
+  bakeDelayMs: number; // Wait briefly after batter covers this spot before bubbling open.
+  popDurationMs: number;
 }
 
 interface SteamPuff {
@@ -28,13 +28,19 @@ interface SteamPuff {
   maxLife: number;
 }
 
-// Match the icon's visible batter stroke (~10px in 64-unit viewBox at 56px = 8.75px).
-const BATTER_STROKE_PX = 9.5;
-const SPIRAL_PITCH_PX = 7.4; // Overlap adjacent turns by ~2px for seamless coverage.
-const POUR_DURATION_MS = 3600;
-const HOLD_STEAM_MS = 650;
+// Start at the icon's visible batter stroke (~8.75px) and thicken slowly outward.
+const START_STROKE_PX = 9;
+const END_STROKE_PX = 26;
+const PITCH_RATIO = 0.74; // Keep adjacent turns overlapping cleanly with zero gaps.
+const POUR_DURATION_MS = 3800;
+const HOLD_STEAM_MS = 1050;
 const FADE_TO_HOME_MS = 520;
 const TOTAL_DURATION_MS = POUR_DURATION_MS + HOLD_STEAM_MS + FADE_TO_HOME_MS;
+
+function strokeWidthAt(radiusProgress: number): number {
+  const p = Math.min(1, Math.max(0, radiusProgress));
+  return START_STROKE_PX + (END_STROKE_PX - START_STROKE_PX) * Math.pow(p, 1.3);
+}
 
 function hexToRgba(hex: string, alpha: number): string {
   const cleaned = hex.replace("#", "").trim();
@@ -45,8 +51,9 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-function easeOutBack(t: number): number {
-  const c1 = 1.70158;
+// Softer bubble-open overshoot so eyes emerge like baking pores, not snaps.
+function easeOutBubble(t: number): number {
+  const c1 = 1.15;
   const c3 = c1 + 1;
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
@@ -80,10 +87,10 @@ function createPores(width: number, height: number, ox: number, oy: number): Por
     pores.push({
       x,
       y,
-      r: 0,
       maxR,
-      bornAt: Math.hypot(x - ox, y - oy) + 18 + rand() * 28,
-      delayMs: 0,
+      distFromOrigin: Math.hypot(x - ox, y - oy),
+      bakeDelayMs: 260 + rand() * 380,
+      popDurationMs: 620 + rand() * 220,
     });
   }
 
@@ -124,7 +131,7 @@ export function InjeraBakeTransition({
     canvas.style.height = `${height}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Offscreen layer accumulates the continuous batter spiral without redrawing 150+ turns per frame.
+    // Offscreen layer accumulates the growing batter spiral cleanly at 60 FPS.
     const batterCanvas = document.createElement("canvas");
     batterCanvas.width = canvas.width;
     batterCanvas.height = canvas.height;
@@ -133,7 +140,6 @@ export function InjeraBakeTransition({
     bCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     bCtx.strokeStyle = accent;
     bCtx.fillStyle = accent;
-    bCtx.lineWidth = BATTER_STROKE_PX;
     bCtx.lineCap = "round";
     bCtx.lineJoin = "round";
 
@@ -141,23 +147,24 @@ export function InjeraBakeTransition({
       Math.hypot(
         Math.max(originX, width - originX),
         Math.max(originY, height - originY)
-      ) + 22;
-    const totalTurns = maxR / SPIRAL_PITCH_PX;
-    const totalTheta = totalTurns * Math.PI * 2;
-    const bCoeff = SPIRAL_PITCH_PX / (Math.PI * 2);
+      ) + 28;
 
     const pores = createPores(width, height, originX, originY);
-    const poreStartTime = new Map<Pore, number>();
+    const poreCoveredAt = new Map<Pore, number>();
     const steamPuffs: SteamPuff[] = [];
 
-    let prevTheta = 0;
+    // Incremental spiral state so pitch expands seamlessly alongside stroke width.
+    let drawnTheta = 0;
+    let drawnRadius = 0;
+    let lastX = originX;
+    let lastY = originY;
     let lastFrameTime = performance.now();
     const startTime = lastFrameTime;
     let rafId = 0;
 
     // Seed the tiny starting drop right at the exact center of the clicked icon.
     bCtx.beginPath();
-    bCtx.arc(originX, originY, BATTER_STROKE_PX / 2, 0, Math.PI * 2);
+    bCtx.arc(originX, originY, START_STROKE_PX / 2, 0, Math.PI * 2);
     bCtx.fill();
 
     function spawnSteamAt(x: number, y: number, spread: number, count: number) {
@@ -182,63 +189,71 @@ export function InjeraBakeTransition({
       const dt = Math.min(48, Math.max(1, now - lastFrameTime));
       lastFrameTime = now;
 
-      // Phase 1: Inside-out uniform-thickness spiral pouring across the viewport.
+      // Phase 1: Inside-out spiral pouring from thin icon line to wider outer turns.
       const pourProgress = Math.min(1, elapsed / POUR_DURATION_MS);
-      // Gentle ease-in so the tiny center loops feel calm and clearly visible.
-      const currentRadius = maxR * Math.pow(pourProgress, 1.85);
-      const targetTheta = Math.min(totalTheta, currentRadius / bCoeff);
+      const targetRadius = maxR * Math.pow(pourProgress, 1.75);
 
-      if (targetTheta > prevTheta) {
-        const dTheta = Math.min(0.14, Math.max(0.03, 7 / Math.max(24, bCoeff * prevTheta)));
+      while (drawnRadius < targetRadius) {
+        const radiusProgress = drawnRadius / maxR;
+        const widthPx = strokeWidthAt(radiusProgress);
+        const dTheta = Math.min(0.12, Math.max(0.03, 7 / Math.max(24, drawnRadius)));
+        const dRadius = widthPx * PITCH_RATIO * (dTheta / (Math.PI * 2));
+
+        drawnTheta += dTheta;
+        drawnRadius = Math.min(targetRadius, drawnRadius + dRadius);
+
+        const nx = originX + drawnRadius * Math.cos(drawnTheta - Math.PI / 2);
+        const ny = originY + drawnRadius * Math.sin(drawnTheta - Math.PI / 2);
+
+        bCtx.lineWidth = widthPx;
         bCtx.beginPath();
-        let theta = prevTheta;
-        let px = originX + bCoeff * theta * Math.cos(theta - Math.PI / 2);
-        let py = originY + bCoeff * theta * Math.sin(theta - Math.PI / 2);
-        bCtx.moveTo(px, py);
-
-        while (theta < targetTheta) {
-          theta = Math.min(targetTheta, theta + dTheta);
-          px = originX + bCoeff * theta * Math.cos(theta - Math.PI / 2);
-          py = originY + bCoeff * theta * Math.sin(theta - Math.PI / 2);
-          bCtx.lineTo(px, py);
-        }
+        bCtx.moveTo(lastX, lastY);
+        bCtx.lineTo(nx, ny);
         bCtx.stroke();
-        prevTheta = targetTheta;
+
+        lastX = nx;
+        lastY = ny;
       }
 
       // Trigger full-surface steam puffs across the freshly baked area.
-      if (elapsed > 500 && elapsed < POUR_DURATION_MS + HOLD_STEAM_MS && steamPuffs.length < 28) {
+      if (
+        elapsed > 500 &&
+        elapsed < POUR_DURATION_MS + HOLD_STEAM_MS &&
+        steamPuffs.length < 28
+      ) {
         if (Math.random() < (pourProgress < 1 ? 0.35 : 0.55)) {
           const angle = Math.random() * Math.PI * 2;
-          const dist = Math.random() * Math.max(30, currentRadius * 0.9);
+          const dist = Math.random() * Math.max(30, drawnRadius * 0.9);
           const sx = Math.min(width, Math.max(0, originX + Math.cos(angle) * dist));
           const sy = Math.min(height, Math.max(0, originY + Math.sin(angle) * dist));
           spawnSteamAt(sx, sy, 24, 1);
         }
       }
 
-      // Compose visible frame: clear -> golden spiral layer -> popping eyes -> steam.
+      // Compose visible frame: clear -> golden spiral layer -> baking eyes -> steam.
       ctx.clearRect(0, 0, width, height);
       ctx.drawImage(batterCanvas, 0, 0, width, height);
 
-      // Once the spiral reaches the final corner, lock solid golden fill behind eyes.
+      // Once the spiral reaches the final corner, ensure 100% solid golden coverage.
       if (pourProgress >= 1) {
         ctx.fillStyle = accent;
         ctx.fillRect(0, 0, width, height);
       }
 
-      // Draw spongy "eyes" (ayn) popping open behind the expanding spiral.
+      // Record when batter covers each pore, wait its bake delay, then bubble it open slowly.
       ctx.fillStyle = eyeColor;
       for (const pore of pores) {
-        if (currentRadius >= pore.bornAt) {
-          let bornTime = poreStartTime.get(pore);
-          if (bornTime === undefined) {
-            bornTime = elapsed;
-            poreStartTime.set(pore, bornTime);
+        if (drawnRadius >= pore.distFromOrigin) {
+          let coveredAt = poreCoveredAt.get(pore);
+          if (coveredAt === undefined) {
+            coveredAt = elapsed;
+            poreCoveredAt.set(pore, coveredAt);
           }
-          const age = Math.min(1, (elapsed - bornTime) / 340);
-          if (age > 0) {
-            const scale = Math.max(0, easeOutBack(age));
+
+          const bakeElapsed = elapsed - coveredAt - pore.bakeDelayMs;
+          if (bakeElapsed > 0) {
+            const age = Math.min(1, bakeElapsed / pore.popDurationMs);
+            const scale = Math.max(0, easeOutBubble(age));
             ctx.beginPath();
             ctx.arc(pore.x, pore.y, pore.maxR * scale, 0, Math.PI * 2);
             ctx.fill();
