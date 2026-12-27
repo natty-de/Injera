@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 
 const INJERA_DISC_PATH =
   "M32 6C40.5 6 47.6 8.9 52.3 14.3C56.8 19.5 58.2 26.2 57.6 33.1C57 40.3 54 47.5 48.2 52.2C42.8 56.5 35.6 58.3 28.4 57.5C21.1 56.7 14.2 53.1 10.1 47C6.2 41.2 5.4 33.4 7.4 26.4C9.5 19 14.5 12.2 21.6 8.5C24.8 6.9 28.4 6 32 6Z";
@@ -95,11 +96,22 @@ const STEAM_PLUMES = [
   },
 ] as const;
 
+const TRANSITION_NAVIGATE_MS = 2360;
+
+interface ExpandOrigin {
+  cx: number;
+  cy: number;
+  targetSize: number;
+  startScale: number;
+}
+
 export function InjeraIcon({
   className = "h-12 w-12",
+  style,
   animated = false,
 }: {
   className?: string;
+  style?: CSSProperties;
   animated?: boolean;
 }) {
   const rawId = useId().replace(/:/g, "");
@@ -115,6 +127,7 @@ export function InjeraIcon({
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={`${className} overflow-visible`}
+      style={style}
       aria-hidden="true"
     >
       {animated && (
@@ -273,22 +286,98 @@ export function InjeraIcon({
 }
 
 export function InjeraLogo() {
-  const [bakeCount, setBakeCount] = useState(0);
+  const router = useRouter();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [expand, setExpand] = useState<ExpandOrigin | null>(null);
+
+  useEffect(() => {
+    router.prefetch("/home");
+
+    return () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
+    };
+  }, [router]);
+
+  function handleEnter() {
+    if (expand) return;
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      router.push("/home");
+      return;
+    }
+
+    const rect = buttonRef.current?.getBoundingClientRect();
+    const startSize = rect ? rect.width : 56;
+    const cx = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+    const cy = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
+
+    // Distance from icon center to the farthest viewport corner so the disc
+    // covers 100% of every edge (disc radius is ~25/64 of the SVG viewBox).
+    const maxX = Math.max(cx, window.innerWidth - cx);
+    const maxY = Math.max(cy, window.innerHeight - cy);
+    const farthestCorner = Math.hypot(maxX, maxY);
+    const targetSize = Math.ceil(farthestCorner * (64 / 25) * 1.12);
+
+    setExpand({
+      cx,
+      cy,
+      targetSize,
+      startScale: startSize / targetSize,
+    });
+
+    timerRef.current = setTimeout(() => {
+      router.push("/home");
+    }, TRANSITION_NAVIGATE_MS);
+  }
 
   return (
-    <div className="inline-flex items-center gap-3.5 select-none">
-      <button
-        type="button"
-        onClick={() => setBakeCount((count) => count + 1)}
-        aria-label="Replay Injera baking animation"
-        title="Click to bake again"
-        className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent cursor-pointer"
-      >
-        <InjeraIcon key={bakeCount} className="h-14 w-14 shrink-0" animated />
-      </button>
-      <span className="text-4xl font-semibold tracking-tight text-foreground">
-        Injera
-      </span>
-    </div>
+    <>
+      <div className="inline-flex items-center gap-3.5 select-none">
+        <button
+          ref={buttonRef}
+          type="button"
+          onClick={handleEnter}
+          aria-label="Open Injera"
+          title="Click to enter Injera"
+          className={`rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent cursor-pointer ${
+            expand ? "opacity-0" : ""
+          }`}
+        >
+          <InjeraIcon className="h-14 w-14 shrink-0" animated={!expand} />
+        </button>
+        <span
+          className={`text-4xl font-semibold tracking-tight text-foreground transition-opacity duration-300 ${
+            expand ? "opacity-0" : "opacity-100"
+          }`}
+        >
+          Injera
+        </span>
+      </div>
+
+      {expand && (
+        <div
+          className="fixed inset-0 z-50 overflow-hidden pointer-events-none"
+          aria-hidden="true"
+        >
+          <InjeraIcon
+            animated
+            className="injera-expand-icon fixed"
+            style={
+              {
+                left: `${expand.cx}px`,
+                top: `${expand.cy}px`,
+                width: `${expand.targetSize}px`,
+                height: `${expand.targetSize}px`,
+                "--injera-start-scale": String(expand.startScale),
+              } as CSSProperties
+            }
+          />
+          <div className="injera-transition-veil fixed inset-0 bg-background" />
+        </div>
+      )}
+    </>
   );
 }
