@@ -7,6 +7,9 @@
   --accent: #EAB308;
   --injera-ring: #4A1D43;
   --injera-eye: #4A1D43;
+  --injera-steam: #4A1D43;
+  --injera-steam-opacity: 0.24;
+  --injera-haze-opacity: 0.14;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -17,6 +20,9 @@
     --accent: #FACC15;
     --injera-ring: #D8B4FE;
     --injera-eye: #181216;
+    --injera-steam: #D8B4FE;
+    --injera-steam-opacity: 0.44;
+    --injera-haze-opacity: 0.26;
   }
 }
 
@@ -27,6 +33,9 @@
   --accent: #FACC15;
   --injera-ring: #D8B4FE;
   --injera-eye: #181216;
+  --injera-steam: #D8B4FE;
+  --injera-steam-opacity: 0.44;
+  --injera-haze-opacity: 0.26;
 }
 
 @theme inline {
@@ -145,17 +154,61 @@ body {
   }
 }
 
-@keyframes injera-steam {
+/* Organic billowing steam plumes drifting left/right and dispersing upward */
+@keyframes injera-vapor-left {
   0% {
     opacity: 0;
-    transform: translateY(3px) scaleY(0.75);
+    transform: translate(0px, 6px) scale(0.55, 0.45);
   }
-  28% {
-    opacity: 0.72;
+  20% {
+    opacity: var(--injera-steam-opacity);
+    transform: translate(-1.5px, 0px) scale(0.88, 0.8);
+  }
+  58% {
+    opacity: calc(var(--injera-steam-opacity) * 0.78);
+    transform: translate(2.5px, -11px) scale(1.18, 1.15);
   }
   100% {
     opacity: 0;
-    transform: translateY(-9px) scaleY(1.1);
+    transform: translate(-2px, -24px) scale(1.5, 1.45);
+  }
+}
+
+@keyframes injera-vapor-right {
+  0% {
+    opacity: 0;
+    transform: translate(0px, 6px) scale(0.55, 0.45);
+  }
+  22% {
+    opacity: var(--injera-steam-opacity);
+    transform: translate(1.8px, -1px) scale(0.9, 0.82);
+  }
+  60% {
+    opacity: calc(var(--injera-steam-opacity) * 0.75);
+    transform: translate(-2.6px, -12px) scale(1.22, 1.18);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(2.4px, -25px) scale(1.52, 1.48);
+  }
+}
+
+@keyframes injera-vapor-haze {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.75, 0.65);
+  }
+  26% {
+    opacity: var(--injera-haze-opacity);
+    transform: translateY(-2px) scale(0.98, 0.92);
+  }
+  64% {
+    opacity: calc(var(--injera-haze-opacity) * 0.7);
+    transform: translateY(-13px) scale(1.18, 1.2);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-23px) scale(1.36, 1.38);
   }
 }
 
@@ -186,11 +239,31 @@ body {
   animation: injera-eye-pop 340ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
-.injera-bake-steam {
+.injera-vapor-left {
   transform-box: fill-box;
   transform-origin: bottom center;
   opacity: 0;
-  animation: injera-steam 950ms ease-out both;
+  animation-name: injera-vapor-left;
+  animation-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  animation-fill-mode: both;
+}
+
+.injera-vapor-right {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  opacity: 0;
+  animation-name: injera-vapor-right;
+  animation-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  animation-fill-mode: both;
+}
+
+.injera-vapor-haze {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  opacity: 0;
+  animation-name: injera-vapor-haze;
+  animation-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  animation-fill-mode: both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -206,7 +279,9 @@ body {
     transform: none;
   }
   .injera-bake-spiral,
-  .injera-bake-steam {
+  .injera-vapor-left,
+  .injera-vapor-right,
+  .injera-vapor-haze {
     animation: none;
     opacity: 0;
   }

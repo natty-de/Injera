@@ -28,10 +28,71 @@ const INJERA_EYES = [
   { cx: 29, cy: 28, r: 2.7, delay: 1340 },
 ] as const;
 
-const STEAM_WISPS = [
-  { d: "M21 1C19.5 -2.2 22.5 -4.8 21 -8", delay: 880 },
-  { d: "M32 -1C30.3 -4.6 33.7 -7.4 32 -11", delay: 1020 },
-  { d: "M43 1C41.5 -2.2 44.5 -4.8 43 -8", delay: 1160 },
+// Broad, soft haze billowing across the full face of the hot injera.
+const STEAM_HAZE_PUFFS = [
+  { cx: 19, cy: 30, rx: 12, ry: 9, delay: 720, duration: 1850 },
+  { cx: 32, cy: 26, rx: 16, ry: 11, delay: 820, duration: 1950 },
+  { cx: 45, cy: 30, rx: 12, ry: 9, delay: 900, duration: 1800 },
+] as const;
+
+// Organic curling vapor plumes rising from across the entire flatbread surface.
+const STEAM_PLUMES = [
+  {
+    d: "M15 34C10 26 17 20 13 11C10 5 15 -2 12 -9",
+    width: 6.5,
+    dir: "left",
+    delay: 760,
+    duration: 1550,
+  },
+  {
+    d: "M22 40C27 31 18 24 23 15C26 9 19 1 22 -8",
+    width: 7.5,
+    dir: "right",
+    delay: 860,
+    duration: 1700,
+  },
+  {
+    d: "M30 44C24 34 34 26 29 16C25 8 33 -1 29 -12",
+    width: 9,
+    dir: "left",
+    delay: 780,
+    duration: 1850,
+  },
+  {
+    d: "M37 38C43 29 33 21 38 12C41 5 35 -3 38 -11",
+    width: 8,
+    dir: "right",
+    delay: 960,
+    duration: 1720,
+  },
+  {
+    d: "M45 36C40 28 48 21 44 12C41 6 47 -2 44 -9",
+    width: 7,
+    dir: "left",
+    delay: 880,
+    duration: 1620,
+  },
+  {
+    d: "M51 30C55 23 48 16 52 8C54 2 50 -4 52 -9",
+    width: 5.5,
+    dir: "right",
+    delay: 1060,
+    duration: 1480,
+  },
+  {
+    d: "M27 26C22 18 29 11 25 3C22 -3 28 -9 25 -15",
+    width: 6,
+    dir: "right",
+    delay: 1180,
+    duration: 1450,
+  },
+  {
+    d: "M39 24C44 16 37 10 41 2C43 -4 38 -9 40 -14",
+    width: 6,
+    dir: "left",
+    delay: 1240,
+    duration: 1420,
+  },
 ] as const;
 
 export function InjeraIcon({
@@ -41,8 +102,12 @@ export function InjeraIcon({
   className?: string;
   animated?: boolean;
 }) {
-  const rawId = useId();
-  const clipId = `injera-clip-${rawId.replace(/:/g, "")}`;
+  const rawId = useId().replace(/:/g, "");
+  const clipId = `injera-clip-${rawId}`;
+  const plumeBlurId = `injera-plume-blur-${rawId}`;
+  const hazeBlurId = `injera-haze-blur-${rawId}`;
+  const fadeGradId = `injera-steam-grad-${rawId}`;
+  const fadeMaskId = `injera-steam-mask-${rawId}`;
 
   return (
     <svg
@@ -57,25 +122,55 @@ export function InjeraIcon({
           <clipPath id={clipId}>
             <path d={INJERA_DISC_PATH} />
           </clipPath>
+
+          {/* Soft vapor filters with generous bounds to avoid clipped edges */}
+          <filter
+            id={plumeBlurId}
+            x="-80%"
+            y="-120%"
+            width="260%"
+            height="320%"
+          >
+            <feGaussianBlur stdDeviation="2.6" />
+          </filter>
+
+          <filter
+            id={hazeBlurId}
+            x="-80%"
+            y="-120%"
+            width="260%"
+            height="320%"
+          >
+            <feGaussianBlur stdDeviation="5.2" />
+          </filter>
+
+          {/* Fade smoothly at the bottom origin and disperse softly at the top */}
+          <linearGradient
+            id={fadeGradId}
+            x1="0"
+            y1="-28"
+            x2="0"
+            y2="46"
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0%" stopColor="white" stopOpacity="0" />
+            <stop offset="28%" stopColor="white" stopOpacity="0.9" />
+            <stop offset="72%" stopColor="white" stopOpacity="1" />
+            <stop offset="100%" stopColor="white" stopOpacity="0" />
+          </linearGradient>
+
+          <mask
+            id={fadeMaskId}
+            x="-32"
+            y="-40"
+            width="128"
+            height="120"
+            maskUnits="userSpaceOnUse"
+          >
+            <rect x="-32" y="-40" width="128" height="120" fill={`url(#${fadeGradId})`} />
+          </mask>
         </defs>
       )}
-
-      {/* Gentle rising steam wisps while baking */}
-      {animated &&
-        STEAM_WISPS.map((wisp) => (
-          <path
-            key={wisp.d}
-            d={wisp.d}
-            stroke="var(--injera-ring)"
-            strokeWidth="2"
-            strokeLinecap="round"
-            className="injera-bake-steam"
-            style={{
-              animationDelay: `${wisp.delay}ms`,
-              transition: "stroke 220ms ease",
-            }}
-          />
-        ))}
 
       <g className={animated ? "injera-bake-body" : undefined}>
         {/* Liquid batter spiral pouring onto the mitad */}
@@ -128,6 +223,51 @@ export function InjeraIcon({
           />
         ))}
       </g>
+
+      {/* Soft, layered steam rising right off the entire face of the hot injera */}
+      {animated && (
+        <g mask={`url(#${fadeMaskId})`} pointerEvents="none">
+          <g filter={`url(#${hazeBlurId})`}>
+            {STEAM_HAZE_PUFFS.map((puff) => (
+              <ellipse
+                key={`haze-${puff.cx}`}
+                cx={puff.cx}
+                cy={puff.cy}
+                rx={puff.rx}
+                ry={puff.ry}
+                fill="var(--injera-steam)"
+                className="injera-vapor-haze"
+                style={{
+                  animationDelay: `${puff.delay}ms`,
+                  animationDuration: `${puff.duration}ms`,
+                }}
+              />
+            ))}
+          </g>
+
+          <g filter={`url(#${plumeBlurId})`}>
+            {STEAM_PLUMES.map((plume) => (
+              <path
+                key={plume.d}
+                d={plume.d}
+                stroke="var(--injera-steam)"
+                strokeWidth={plume.width}
+                strokeLinecap="round"
+                fill="none"
+                className={
+                  plume.dir === "left"
+                    ? "injera-vapor-left"
+                    : "injera-vapor-right"
+                }
+                style={{
+                  animationDelay: `${plume.delay}ms`,
+                  animationDuration: `${plume.duration}ms`,
+                }}
+              />
+            ))}
+          </g>
+        </g>
+      )}
     </svg>
   );
 }
