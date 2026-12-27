@@ -1,17 +1,5 @@
-const LAUNCH_REGIONS = [
-  {
-    code: "UK",
-    name: "United Kingdom",
-    currency: "GBP (£)",
-    note: "London, Manchester, Birmingham & more",
-  },
-  {
-    code: "KR",
-    name: "South Korea",
-    currency: "KRW (₩)",
-    note: "Seoul, Itaewon, Suwon & more",
-  },
-];
+import { MarketplaceBrowser } from "@/components/MarketplaceBrowser";
+import { SAMPLE_LISTINGS } from "@/data/listings";
 
 export default function Home() {
   return (
@@ -33,46 +21,27 @@ export default function Home() {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center px-6 py-16">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-12">
         <div className="max-w-2xl">
           <p className="text-sm font-medium uppercase tracking-[0.16em] text-accent">
             Ethiopian Diaspora Marketplace
           </p>
-          <h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">
+          <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
             Home, closer to wherever you live.
           </h1>
-          <p className="mt-5 text-lg leading-relaxed text-muted">
-            Injera is a community marketplace for Ethiopians living abroad —
-            starting in the United Kingdom and South Korea.
+          <p className="mt-3 text-base leading-relaxed text-muted">
+            Browse sample food &amp; spices, traditional goods, and mixed
+            community finds across the United Kingdom and South Korea.
           </p>
         </div>
 
-        <section
-          aria-label="Launch regions"
-          className="mt-12 grid gap-4 sm:grid-cols-2 max-w-2xl"
-        >
-          {LAUNCH_REGIONS.map((region) => (
-            <div
-              key={region.code}
-              className="rounded-2xl border border-border bg-surface p-5"
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs font-semibold tracking-wider text-accent">
-                  {region.code}
-                </span>
-                <span className="text-xs text-muted">{region.currency}</span>
-              </div>
-              <h2 className="mt-3 text-base font-semibold">{region.name}</h2>
-              <p className="mt-1 text-sm text-muted">{region.note}</p>
-            </div>
-          ))}
-        </section>
+        <MarketplaceBrowser listings={SAMPLE_LISTINGS} />
       </main>
 
       <footer className="border-t border-border">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-6 py-5 text-xs text-muted">
           <span>Injera (working name)</span>
-          <span>Step 1 complete · Building one piece at a time</span>
+          <span>Step 2 complete · Sample listings &amp; filters</span>
         </div>
       </footer>
     </div>
