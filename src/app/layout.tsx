@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { InjeraTransitionProvider } from "@/components/InjeraTransition";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -32,7 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col bg-background text-foreground">
-        <InjeraTransitionProvider>{children}</InjeraTransitionProvider>
+        {children}
       </body>
     </html>
   );
