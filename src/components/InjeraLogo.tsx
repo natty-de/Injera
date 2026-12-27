@@ -1,77 +1,150 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 
+const INJERA_DISC_PATH =
+  "M32 6C40.5 6 47.6 8.9 52.3 14.3C56.8 19.5 58.2 26.2 57.6 33.1C57 40.3 54 47.5 48.2 52.2C42.8 56.5 35.6 58.3 28.4 57.5C21.1 56.7 14.2 53.1 10.1 47C6.2 41.2 5.4 33.4 7.4 26.4C9.5 19 14.5 12.2 21.6 8.5C24.8 6.9 28.4 6 32 6Z";
+
+// Outside-in spiral matching traditional mazoria pouring onto a hot mitad.
+const INJERA_POUR_SPIRAL =
+  "M32.0,10.5L39.4,12.2L45.6,16.4L49.9,22.4L51.8,29.3L51.1,36.4L48.0,42.6L43.1,47.2L36.9,49.8L30.4,50.0L24.3,47.9L19.5,43.9L16.5,38.6L15.5,32.7L16.7,27.0L19.7,22.2L24.1,18.8L29.3,17.3L34.6,17.6L39.3,19.8L42.8,23.4L44.8,27.8L45.0,32.6L43.7,37.0L40.9,40.5L37.2,42.7L33.0,43.5L29.0,42.7L25.7,40.7L23.3,37.7L22.3,34.2L22.5,30.7L23.9,27.6L26.2,25.4L29.0,24.1L32.0,23.9L34.7,24.8L36.8,26.5L38.1,28.7L38.5,31.1L38.0,33.4L36.8,35.2L35.2,36.3L33.3,36.8L31.6,36.6L30.2,35.8L29.2,34.7L28.8,33.4L28.9,32.1L29.4,31.2L30.2,30.6L31.0,30.4L31.7,30.5L32.2,30.9L32.4,31.3L32.3,31.8L32.0,32.0";
+
+// Ordered roughly outer-to-inner so sponge pores ("eyes") pop behind the pour.
 const INJERA_EYES = [
-  { cx: 22, cy: 21, r: 2.3 },
-  { cx: 32, cy: 17, r: 1.8 },
-  { cx: 42, cy: 22, r: 2.5 },
-  { cx: 19, cy: 32, r: 2.0 },
-  { cx: 29, cy: 28, r: 2.7 },
-  { cx: 39, cy: 30, r: 1.7 },
-  { cx: 46, cy: 33, r: 2.0 },
-  { cx: 23, cy: 41, r: 2.2 },
-  { cx: 34, cy: 38, r: 2.4 },
-  { cx: 42, cy: 42, r: 1.9 },
-  { cx: 31, cy: 47, r: 1.7 },
-  { cx: 36, cy: 22, r: 1.2 },
-  { cx: 24, cy: 34, r: 1.4 },
-  { cx: 45, cy: 27, r: 1.3 },
-  { cx: 37, cy: 45, r: 1.2 },
+  { cx: 32, cy: 17, r: 1.8, delay: 620 },
+  { cx: 42, cy: 22, r: 2.5, delay: 680 },
+  { cx: 45, cy: 27, r: 1.3, delay: 730 },
+  { cx: 46, cy: 33, r: 2.0, delay: 780 },
+  { cx: 42, cy: 42, r: 1.9, delay: 840 },
+  { cx: 37, cy: 45, r: 1.2, delay: 890 },
+  { cx: 31, cy: 47, r: 1.7, delay: 940 },
+  { cx: 23, cy: 41, r: 2.2, delay: 990 },
+  { cx: 19, cy: 32, r: 2.0, delay: 1040 },
+  { cx: 22, cy: 21, r: 2.3, delay: 1090 },
+  { cx: 36, cy: 22, r: 1.2, delay: 1140 },
+  { cx: 39, cy: 30, r: 1.7, delay: 1190 },
+  { cx: 24, cy: 34, r: 1.4, delay: 1240 },
+  { cx: 34, cy: 38, r: 2.4, delay: 1290 },
+  { cx: 29, cy: 28, r: 2.7, delay: 1340 },
 ] as const;
 
-export function InjeraIcon({ className = "h-12 w-12" }: { className?: string }) {
+const STEAM_WISPS = [
+  { d: "M21 1C19.5 -2.2 22.5 -4.8 21 -8", delay: 880 },
+  { d: "M32 -1C30.3 -4.6 33.7 -7.4 32 -11", delay: 1020 },
+  { d: "M43 1C41.5 -2.2 44.5 -4.8 43 -8", delay: 1160 },
+] as const;
+
+export function InjeraIcon({
+  className = "h-12 w-12",
+  animated = false,
+}: {
+  className?: string;
+  animated?: boolean;
+}) {
+  const rawId = useId();
+  const clipId = `injera-clip-${rawId.replace(/:/g, "")}`;
+
   return (
     <svg
       viewBox="0 0 64 64"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className={className}
+      className={`${className} overflow-visible`}
       aria-hidden="true"
     >
-      {/* Simple rounded cartoon injera flatbread */}
-      <path
-        d="M32 6C40.5 6 47.6 8.9 52.3 14.3C56.8 19.5 58.2 26.2 57.6 33.1C57 40.3 54 47.5 48.2 52.2C42.8 56.5 35.6 58.3 28.4 57.5C21.1 56.7 14.2 53.1 10.1 47C6.2 41.2 5.4 33.4 7.4 26.4C9.5 19 14.5 12.2 21.6 8.5C24.8 6.9 28.4 6 32 6Z"
-        fill="var(--accent)"
-        stroke="var(--injera-ring)"
-        strokeWidth="3"
-        strokeLinejoin="round"
-        style={{ transition: "fill 220ms ease, stroke 220ms ease" }}
-      />
-      {/* Signature spongy pores ("eyes") */}
-      {INJERA_EYES.map((eye) => (
-        <circle
-          key={`${eye.cx}-${eye.cy}`}
-          cx={eye.cx}
-          cy={eye.cy}
-          r={eye.r}
-          fill="var(--injera-eye)"
+      {animated && (
+        <defs>
+          <clipPath id={clipId}>
+            <path d={INJERA_DISC_PATH} />
+          </clipPath>
+        </defs>
+      )}
+
+      {/* Gentle rising steam wisps while baking */}
+      {animated &&
+        STEAM_WISPS.map((wisp) => (
+          <path
+            key={wisp.d}
+            d={wisp.d}
+            stroke="var(--injera-ring)"
+            strokeWidth="2"
+            strokeLinecap="round"
+            className="injera-bake-steam"
+            style={{
+              animationDelay: `${wisp.delay}ms`,
+              transition: "stroke 220ms ease",
+            }}
+          />
+        ))}
+
+      <g className={animated ? "injera-bake-body" : undefined}>
+        {/* Liquid batter spiral pouring onto the mitad */}
+        {animated && (
+          <g clipPath={`url(#${clipId})`}>
+            <path
+              d={INJERA_POUR_SPIRAL}
+              pathLength={1}
+              stroke="var(--accent)"
+              strokeWidth="10"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="injera-bake-spiral"
+              style={{ transition: "stroke 220ms ease" }}
+            />
+          </g>
+        )}
+
+        {/* Solid golden flatbread filling in as it cooks */}
+        <path
+          d={INJERA_DISC_PATH}
+          fill="var(--accent)"
+          className={animated ? "injera-bake-fill" : undefined}
           style={{ transition: "fill 220ms ease" }}
         />
-      ))}
+
+        {/* Mitad / injera outer rim */}
+        <path
+          d={INJERA_DISC_PATH}
+          stroke="var(--injera-ring)"
+          strokeWidth="3"
+          strokeLinejoin="round"
+          className={animated ? "injera-bake-ring" : undefined}
+          style={{ transition: "stroke 220ms ease" }}
+        />
+
+        {/* Signature spongy pores ("eyes") bubbling open */}
+        {INJERA_EYES.map((eye) => (
+          <circle
+            key={`${eye.cx}-${eye.cy}`}
+            cx={eye.cx}
+            cy={eye.cy}
+            r={eye.r}
+            fill="var(--injera-eye)"
+            className={animated ? "injera-bake-eye" : undefined}
+            style={{
+              animationDelay: animated ? `${eye.delay}ms` : undefined,
+              transition: "fill 220ms ease",
+            }}
+          />
+        ))}
+      </g>
     </svg>
   );
 }
 
 export function InjeraLogo() {
-  const [clickCount, setClickCount] = useState(0);
+  const [bakeCount, setBakeCount] = useState(0);
 
   return (
     <div className="inline-flex items-center gap-3.5 select-none">
       <button
         type="button"
-        onClick={() => setClickCount((count) => count + 1)}
-        aria-label="Animate Injera icon"
+        onClick={() => setBakeCount((count) => count + 1)}
+        aria-label="Replay Injera baking animation"
+        title="Click to bake again"
         className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent cursor-pointer"
       >
-        <span
-          key={clickCount}
-          className={`inline-flex ${
-            clickCount === 0 ? "injera-enter" : "injera-bounce"
-          }`}
-        >
-          <InjeraIcon className="h-14 w-14 shrink-0" />
-        </span>
+        <InjeraIcon key={bakeCount} className="h-14 w-14 shrink-0" animated />
       </button>
       <span className="text-4xl font-semibold tracking-tight text-foreground">
         Injera
