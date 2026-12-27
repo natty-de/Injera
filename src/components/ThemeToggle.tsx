@@ -25,7 +25,7 @@ export function ThemeToggle() {
       onClick={handleToggle}
       aria-label="Toggle light and dark mode"
       title="Toggle theme"
-      className="fixed top-5 right-5 inline-flex h-10 w-10 items-center justify-center rounded-full border border-foreground/20 bg-background text-foreground transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
+      className="fixed top-5 right-5 z-40 inline-flex h-10 w-10 items-center justify-center rounded-full border border-foreground/20 bg-background text-foreground transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
     >
       {/* Sun icon (shown in dark mode) */}
       <svg
