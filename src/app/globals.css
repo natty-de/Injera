@@ -266,17 +266,35 @@ body {
   animation-fill-mode: both;
 }
 
-@keyframes injera-cover-fade {
-  from {
-    opacity: 1;
+@keyframes injera-expand {
+  0% {
+    transform: scale(1);
   }
-  to {
-    opacity: 0;
+  18% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(var(--injera-target-scale, 42));
   }
 }
 
-.injera-cover-fade {
-  animation: injera-cover-fade 380ms ease-out forwards;
+@keyframes injera-home-reveal {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.injera-expand {
+  will-change: transform;
+  transform-origin: center;
+  animation: injera-expand 1800ms cubic-bezier(0.32, 0, 0.2, 1) forwards;
+}
+
+.home-reveal {
+  animation: injera-home-reveal 420ms ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -286,7 +304,9 @@ body {
   .injera-bake-body,
   .injera-bake-fill,
   .injera-bake-ring,
-  .injera-bake-eye {
+  .injera-bake-eye,
+  .injera-expand,
+  .home-reveal {
     animation: none;
     opacity: 1;
     transform: none;
@@ -295,10 +315,6 @@ body {
   .injera-vapor-left,
   .injera-vapor-right,
   .injera-vapor-haze {
-    animation: none;
-    opacity: 0;
-  }
-  .injera-cover-fade {
     animation: none;
     opacity: 0;
   }
