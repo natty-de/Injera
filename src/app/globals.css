@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --background: #FAF8F5;
   --foreground: #4A1D43;
   --accent: #EAB308;
@@ -10,13 +10,23 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --background: #181216;
     --foreground: #D8B4FE;
     --accent: #FACC15;
     --injera-ring: #D8B4FE;
     --injera-eye: #181216;
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #181216;
+  --foreground: #D8B4FE;
+  --accent: #FACC15;
+  --injera-ring: #D8B4FE;
+  --injera-eye: #181216;
 }
 
 @theme inline {
@@ -31,5 +41,84 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  transition: background-color 220ms ease, color 220ms ease;
 }
 
+/* Show moon in light mode (click for dark), sun in dark mode (click for light) */
+.theme-icon-sun {
+  display: none;
+}
+.theme-icon-moon {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-icon-sun {
+    display: block;
+  }
+  :root:not([data-theme="light"]) .theme-icon-moon {
+    display: none;
+  }
+}
+
+:root[data-theme="dark"] .theme-icon-sun {
+  display: block;
+}
+:root[data-theme="dark"] .theme-icon-moon {
+  display: none;
+}
+
+/* Subtle cartoon injera animations */
+@keyframes injera-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.72) rotate(-24deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.08) rotate(8deg);
+  }
+  82% {
+    transform: scale(0.97) rotate(-4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes injera-bounce {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  28% {
+    transform: scale(1.16) rotate(-14deg);
+  }
+  58% {
+    transform: scale(0.95) rotate(12deg);
+  }
+  80% {
+    transform: scale(1.05) rotate(-5deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.injera-enter {
+  animation: injera-enter 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.injera-bounce {
+  animation: injera-bounce 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body {
+    transition: none;
+  }
+  .injera-enter,
+  .injera-bounce {
+    animation: none;
+  }
+}

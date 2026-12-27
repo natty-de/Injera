@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+
 const INJERA_EYES = [
   { cx: 22, cy: 21, r: 2.3 },
   { cx: 32, cy: 17, r: 1.8 },
@@ -32,6 +36,7 @@ export function InjeraIcon({ className = "h-12 w-12" }: { className?: string }) 
         stroke="var(--injera-ring)"
         strokeWidth="3"
         strokeLinejoin="round"
+        style={{ transition: "fill 220ms ease, stroke 220ms ease" }}
       />
       {/* Signature spongy pores ("eyes") */}
       {INJERA_EYES.map((eye) => (
@@ -41,6 +46,7 @@ export function InjeraIcon({ className = "h-12 w-12" }: { className?: string }) 
           cy={eye.cy}
           r={eye.r}
           fill="var(--injera-eye)"
+          style={{ transition: "fill 220ms ease" }}
         />
       ))}
     </svg>
@@ -48,9 +54,25 @@ export function InjeraIcon({ className = "h-12 w-12" }: { className?: string }) 
 }
 
 export function InjeraLogo() {
+  const [clickCount, setClickCount] = useState(0);
+
   return (
     <div className="inline-flex items-center gap-3.5 select-none">
-      <InjeraIcon className="h-14 w-14 shrink-0" />
+      <button
+        type="button"
+        onClick={() => setClickCount((count) => count + 1)}
+        aria-label="Animate Injera icon"
+        className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent cursor-pointer"
+      >
+        <span
+          key={clickCount}
+          className={`inline-flex ${
+            clickCount === 0 ? "injera-enter" : "injera-bounce"
+          }`}
+        >
+          <InjeraIcon className="h-14 w-14 shrink-0" />
+        </span>
+      </button>
       <span className="text-4xl font-semibold tracking-tight text-foreground">
         Injera
       </span>
