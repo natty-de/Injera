@@ -266,6 +266,19 @@ body {
   animation-fill-mode: both;
 }
 
+@keyframes injera-cover-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.injera-cover-fade {
+  animation: injera-cover-fade 380ms ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   body {
     transition: none;
@@ -282,6 +295,10 @@ body {
   .injera-vapor-left,
   .injera-vapor-right,
   .injera-vapor-haze {
+    animation: none;
+    opacity: 0;
+  }
+  .injera-cover-fade {
     animation: none;
     opacity: 0;
   }
