@@ -266,36 +266,6 @@ body {
   animation-fill-mode: both;
 }
 
-/* Full-screen expansion from the clicked icon into the empty home page */
-@keyframes injera-expand-cover {
-  0% {
-    transform: translate(-50%, -50%) scale(var(--injera-start-scale, 0.03));
-  }
-  100% {
-    transform: translate(-50%, -50%) scale(1);
-  }
-}
-
-@keyframes injera-veil-reveal {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
-.injera-expand-icon {
-  transform-origin: center;
-  will-change: transform;
-  animation: injera-expand-cover 1950ms cubic-bezier(0.32, 0.08, 0.28, 1) both;
-}
-
-.injera-transition-veil {
-  opacity: 0;
-  animation: injera-veil-reveal 360ms ease-out 1960ms both;
-}
-
 @media (prefers-reduced-motion: reduce) {
   body {
     transition: none;
@@ -311,9 +281,7 @@ body {
   .injera-bake-spiral,
   .injera-vapor-left,
   .injera-vapor-right,
-  .injera-vapor-haze,
-  .injera-expand-icon,
-  .injera-transition-veil {
+  .injera-vapor-haze {
     animation: none;
     opacity: 0;
   }
