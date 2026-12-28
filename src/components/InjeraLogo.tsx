@@ -4,6 +4,14 @@ import { useCallback, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { InjeraBakeTransition } from "@/components/InjeraBakeTransition";
 
+// Natural fermented teff injera colors (intentionally fixed across light, dark & custom themes).
+const NATURAL_INJERA = {
+  fill: "#C59B76",
+  ring: "#7A5438",
+  eye: "#4E3320",
+  steam: "#9A7B62",
+} as const;
+
 const INJERA_DISC_PATH =
   "M32 6C40.5 6 47.6 8.9 52.3 14.3C56.8 19.5 58.2 26.2 57.6 33.1C57 40.3 54 47.5 48.2 52.2C42.8 56.5 35.6 58.3 28.4 57.5C21.1 56.7 14.2 53.1 10.1 47C6.2 41.2 5.4 33.4 7.4 26.4C9.5 19 14.5 12.2 21.6 8.5C24.8 6.9 28.4 6 32 6Z";
 
@@ -187,32 +195,29 @@ export function InjeraIcon({
             <path
               d={INJERA_POUR_SPIRAL}
               pathLength={1}
-              stroke="var(--accent)"
+              stroke={NATURAL_INJERA.fill}
               strokeWidth="10"
               strokeLinecap="round"
               strokeLinejoin="round"
               className="injera-bake-spiral"
-              style={{ transition: "stroke 220ms ease" }}
             />
           </g>
         )}
 
-        {/* Solid golden flatbread filling in as it cooks */}
+        {/* Solid natural teff flatbread filling in as it cooks */}
         <path
           d={INJERA_DISC_PATH}
-          fill="var(--accent)"
+          fill={NATURAL_INJERA.fill}
           className={animated ? "injera-bake-fill" : undefined}
-          style={{ transition: "fill 220ms ease" }}
         />
 
-        {/* Mitad / injera outer rim */}
+        {/* Toasted natural teff outer rim */}
         <path
           d={INJERA_DISC_PATH}
-          stroke="var(--injera-ring)"
+          stroke={NATURAL_INJERA.ring}
           strokeWidth="3"
           strokeLinejoin="round"
           className={animated ? "injera-bake-ring" : undefined}
-          style={{ transition: "stroke 220ms ease" }}
         />
 
         {/* Signature spongy pores ("eyes") bubbling open */}
@@ -222,11 +227,10 @@ export function InjeraIcon({
             cx={eye.cx}
             cy={eye.cy}
             r={eye.r}
-            fill="var(--injera-eye)"
+            fill={NATURAL_INJERA.eye}
             className={animated ? "injera-bake-eye" : undefined}
             style={{
               animationDelay: animated ? `${eye.delay}ms` : undefined,
-              transition: "fill 220ms ease",
             }}
           />
         ))}
@@ -243,7 +247,7 @@ export function InjeraIcon({
                 cy={puff.cy}
                 rx={puff.rx}
                 ry={puff.ry}
-                fill="var(--injera-steam)"
+                fill={NATURAL_INJERA.steam}
                 className="injera-vapor-haze"
                 style={{
                   animationDelay: `${puff.delay}ms`,
@@ -258,7 +262,7 @@ export function InjeraIcon({
               <path
                 key={plume.d}
                 d={plume.d}
-                stroke="var(--injera-steam)"
+                stroke={NATURAL_INJERA.steam}
                 strokeWidth={plume.width}
                 strokeLinecap="round"
                 fill="none"

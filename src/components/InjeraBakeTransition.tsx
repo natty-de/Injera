@@ -123,9 +123,10 @@ export function InjeraBakeTransition({
     if (!ctx) return;
 
     const styles = getComputedStyle(document.documentElement);
-    const accent = styles.getPropertyValue("--accent").trim() || "#B84422";
-    const eyeColor = styles.getPropertyValue("--injera-eye").trim() || "#231914";
-    const steamColor = styles.getPropertyValue("--injera-steam").trim() || eyeColor;
+    // Keep the baking spiral & pores matching natural teff injera colors always.
+    const accent = "#C59B76";
+    const eyeColor = "#4E3320";
+    const steamColor = "#9A7B62";
     const bgColor = styles.getPropertyValue("--background").trim() || "#FBF8F3";
     const isDark =
       document.documentElement.dataset.theme === "dark" ||

@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
+import { HeaderAuthLink } from "@/components/HeaderAuthLink";
 import { InjeraIcon } from "@/components/InjeraLogo";
 import { assetPath } from "@/lib/asset";
 
@@ -188,31 +189,14 @@ export function StandardHome() {
               Home
             </a>
             <a
-              href="#categories"
-              className="text-foreground/72 hover:text-foreground transition-colors"
-            >
-              Categories
-            </a>
-            <a
               href="#listings"
               className="text-foreground/72 hover:text-foreground transition-colors"
             >
               Marketplace
             </a>
-            <a
-              href="#sell"
-              className="text-foreground/72 hover:text-foreground transition-colors"
-            >
-              Sell
-            </a>
           </nav>
 
-          <a
-            href="#sell"
-            className="hidden rounded-full bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition-opacity hover:opacity-90 sm:inline-flex"
-          >
-            Start selling
-          </a>
+          <HeaderAuthLink />
         </div>
       </header>
 
