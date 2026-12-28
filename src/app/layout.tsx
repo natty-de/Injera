@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { GlobalThemeToggle } from "@/components/ThemeToggle";
+import { MarketplaceProvider } from "@/lib/store";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -16,7 +17,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Injera — Ethiopian Diaspora Marketplace",
   description:
-    "A marketplace connecting Ethiopians living abroad, starting in the United Kingdom and South Korea.",
+    "A simple, trusted marketplace connecting Ethiopians living abroad in the United Kingdom and South Korea.",
 };
 
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("injera-theme");if(t==="light"||t==="dark"){document.documentElement.dataset.theme=t;}}catch(e){}})();`;
@@ -32,8 +33,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col bg-background text-foreground">
-        <ThemeToggle />
-        {children}
+        <MarketplaceProvider>
+          <GlobalThemeToggle />
+          {children}
+        </MarketplaceProvider>
       </body>
     </html>
   );

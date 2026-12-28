@@ -1,3 +1,5 @@
+import { MarketplaceClient } from "@/components/MarketplaceClient";
+
 export default function HomePage() {
-  return <main className="min-h-screen bg-background" />;
+  return <MarketplaceClient />;
 }

@@ -10,6 +10,12 @@
   --injera-steam: #4A1D43;
   --injera-steam-opacity: 0.24;
   --injera-haze-opacity: 0.14;
+  --surface: color-mix(in srgb, #FAF8F5 92%, #4A1D43 8%);
+  --surface-strong: color-mix(in srgb, #FAF8F5 84%, #4A1D43 16%);
+  --border-subtle: color-mix(in srgb, #4A1D43 16%, transparent);
+  --muted: color-mix(in srgb, #4A1D43 68%, #FAF8F5 32%);
+  --accent-soft: color-mix(in srgb, #EAB308 18%, #FAF8F5 82%);
+  --accent-ink: #4A1D43;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -23,6 +29,12 @@
     --injera-steam: #D8B4FE;
     --injera-steam-opacity: 0.44;
     --injera-haze-opacity: 0.26;
+    --surface: color-mix(in srgb, #181216 90%, #D8B4FE 10%);
+    --surface-strong: color-mix(in srgb, #181216 82%, #D8B4FE 18%);
+    --border-subtle: color-mix(in srgb, #D8B4FE 18%, transparent);
+    --muted: color-mix(in srgb, #D8B4FE 72%, #181216 28%);
+    --accent-soft: color-mix(in srgb, #FACC15 16%, #181216 84%);
+    --accent-ink: #181216;
   }
 }
 
@@ -36,20 +48,36 @@
   --injera-steam: #D8B4FE;
   --injera-steam-opacity: 0.44;
   --injera-haze-opacity: 0.26;
+  --surface: color-mix(in srgb, #181216 90%, #D8B4FE 10%);
+  --surface-strong: color-mix(in srgb, #181216 82%, #D8B4FE 18%);
+  --border-subtle: color-mix(in srgb, #D8B4FE 18%, transparent);
+  --muted: color-mix(in srgb, #D8B4FE 72%, #181216 28%);
+  --accent-soft: color-mix(in srgb, #FACC15 16%, #181216 84%);
+  --accent-ink: #181216;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-accent: var(--accent);
+  --color-surface: var(--surface);
+  --color-surface-strong: var(--surface-strong);
+  --color-border-subtle: var(--border-subtle);
+  --color-muted: var(--muted);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), "Ebrima", "Nyala", "Noto Sans Ethiopic", Arial, Helvetica, sans-serif;
   transition: background-color 220ms ease, color 220ms ease;
 }
 
@@ -212,6 +240,17 @@ body {
   }
 }
 
+@keyframes toast-in {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
 .injera-bake-body {
   transform-box: view-box;
   transform-origin: 32px 32px;
@@ -266,7 +305,22 @@ body {
   animation-fill-mode: both;
 }
 
+.toast-in {
+  animation: toast-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Hide scrollbars cleanly on horizontal pill rails */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   body {
     transition: none;
   }
@@ -281,7 +335,8 @@ body {
   .injera-bake-spiral,
   .injera-vapor-left,
   .injera-vapor-right,
-  .injera-vapor-haze {
+  .injera-vapor-haze,
+  .toast-in {
     animation: none;
     opacity: 0;
   }
