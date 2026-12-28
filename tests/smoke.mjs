@@ -23,7 +23,7 @@ function checkStaticAssets() {
     assert.ok(logoTsx.includes(hex), `InjeraLogo.tsx missing natural injera color ${hex}`);
   }
 
-  // 2. Check top nav removed Categories, Sell, and Start selling, and uses HeaderAuthLink.
+  // 2. Check top nav removed Categories, Marketplace, Sell, and Start selling, and uses HeaderAuthLink.
   const homeTsx = fs.readFileSync(
     path.join(ROOT, "src/components/StandardHome.tsx"),
     "utf8"
@@ -33,8 +33,10 @@ function checkStaticAssets() {
   const header = headerMatch[0];
   assert.ok(header.includes("HeaderAuthLink"), "Header missing HeaderAuthLink");
   assert.ok(!header.includes("Categories"), "Header should not contain Categories link");
+  assert.ok(!header.includes("Marketplace"), "Header should not contain Marketplace link");
   assert.ok(!header.includes(">\n              Sell\n"), "Header should not contain Sell link");
   assert.ok(!header.includes("Start selling"), "Header should not contain Start selling button");
+  assert.ok(!homeTsx.includes("SAMPLE_LISTINGS"), "StandardHome.tsx should not contain fake SAMPLE_LISTINGS");
 
   // 3. Check all 4 generated marketplace images exist and are substantial JPEGs.
   for (const img of [

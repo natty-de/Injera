@@ -256,60 +256,45 @@ async function main() {
     const imgStatus = await cdp.waitFor(
       `(() => {
         const imgs = [...document.querySelectorAll('img')];
-        return imgs.length >= 6 && imgs.every(i => i.complete && i.naturalWidth > 0)
+        return imgs.length >= 5 && imgs.every(i => i.complete && i.naturalWidth > 0)
           ? { count: imgs.length }
           : null;
       })()`,
       "all /home images loaded"
     );
-    assert.ok(imgStatus.count >= 6, `Expected >=6 loaded images, got ${imgStatus.count}`);
+    assert.ok(imgStatus.count >= 5, `Expected >=5 loaded images, got ${imgStatus.count}`);
 
-    // Verify top header removed Categories, Sell, Start selling, and has Sign in.
+    // Verify top header removed Categories, Marketplace, Sell, Start selling, and has Home + Sign in.
     const headerText = await cdp.eval(`document.querySelector('header').innerText`);
     assert.ok(!headerText.includes("Categories"), "Header still has Categories");
+    assert.ok(!headerText.includes("Marketplace"), "Header still has Marketplace");
     assert.ok(!headerText.includes("Start selling"), "Header still has Start selling");
     assert.ok(!/\bSell\b/.test(headerText), "Header still has Sell");
+    assert.ok(headerText.includes("Home"), "Header missing Home");
     assert.ok(headerText.includes("Sign in"), "Header missing Sign in");
 
-    // Region filter: UK -> 3, KR -> 3, All Regions -> 6.
+    // Confirm honest Day-0 empty state (no fake posts) + region switch updates text cleanly.
+    const pageText = await cdp.eval(`document.body.innerText`);
+    assert.ok(pageText.includes("No items posted yet"), "Missing honest empty state");
+    assert.ok(pageText.includes("How Injera works"), "Missing How Injera works section");
+
     await cdp.eval(`
       [...document.querySelectorAll('#listings button')].find(b => b.textContent.includes('UK (£)')).click()
     `);
     await cdp.waitFor(
-      `document.querySelectorAll('#listings article').length === 3`,
-      "UK filter shows 3 listings"
+      `document.querySelector('#listings').innerText.includes('the United Kingdom')`,
+      "UK region switch updates empty state message"
     );
 
     await cdp.eval(`
       [...document.querySelectorAll('#listings button')].find(b => b.textContent.includes('Korea (₩)')).click()
     `);
     await cdp.waitFor(
-      `document.querySelectorAll('#listings article').length === 3`,
-      "Korea filter shows 3 listings"
+      `document.querySelector('#listings').innerText.includes('South Korea')`,
+      "Korea region switch updates empty state message"
     );
 
-    await cdp.eval(`
-      [...document.querySelectorAll('#listings button')].find(b => b.textContent.includes('All Regions')).click()
-    `);
-    await cdp.waitFor(
-      `document.querySelectorAll('#listings article').length === 6`,
-      "All Regions shows 6 listings"
-    );
-
-    // Search filter: Itaewon -> 1 listing.
-    await cdp.eval(`
-      (() => {
-        const input = document.querySelector('input[type="search"]');
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-        setter.call(input, 'Itaewon');
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-      })()
-    `);
-    await cdp.waitFor(
-      `document.querySelectorAll('#listings article').length === 1`,
-      "Search Itaewon shows 1 listing"
-    );
-    console.log("OK E2E 2: /home images, trimmed nav, region filter, live search");
+    console.log("OK E2E 2: /home images, minimal nav, Day-0 empty state, region toggle");
 
     // ---------------------------------------------------------
     // 3. Auth E2E: Real Supabase /login UI (Buyer & Seller only; Admin invite-only)

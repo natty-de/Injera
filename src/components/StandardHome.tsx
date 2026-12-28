@@ -10,21 +10,6 @@ import { assetPath } from "@/lib/asset";
 type Region = "ALL" | "UK" | "KR";
 type Category = "ALL" | "food-spices" | "traditional-goods" | "mix";
 
-interface SampleListing {
-  id: string;
-  title: string;
-  description: string;
-  price: number;
-  unit: string;
-  region: "UK" | "KR";
-  city: string;
-  category: Exclude<Category, "ALL">;
-  seller: string;
-  schedule: string;
-  image: string;
-  imagePosition?: string;
-}
-
 const CATEGORIES: {
   slug: Exclude<Category, "ALL">;
   label: string;
@@ -51,129 +36,71 @@ const CATEGORIES: {
   },
 ];
 
-const SAMPLE_LISTINGS: SampleListing[] = [
+const HOW_IT_WORKS = [
   {
-    id: "uk-injera",
-    title: "Fresh 100% Teff Injera",
-    description:
-      "Soft, tangy rolls fermented traditionally for three days and baked fresh every Friday.",
-    price: 12,
-    unit: "pack of 10",
-    region: "UK",
-    city: "London · Peckham",
-    category: "food-spices",
-    seller: "Selam Kitchen",
-    schedule: "Baked Fridays",
-    image: "/images/hero-injera.jpg",
-    imagePosition: "75% 65%",
+    step: "01",
+    title: "Create a free account",
+    body: "Sign up with Google or a verified email as a Buyer or Seller in seconds.",
   },
   {
-    id: "uk-traditional-set",
-    title: "Clay Jebena & Netela Set",
-    description:
-      "Seasoned Ethiopian pouring pot paired with a soft cotton netela scarf with gold trim.",
-    price: 68,
-    unit: "gift set",
-    region: "UK",
-    city: "Manchester",
-    category: "traditional-goods",
-    seller: "Abyssinia Home",
-    schedule: "UK parcel · 2 days",
-    image: "/images/cat-traditional.jpg",
-    imagePosition: "center",
+    step: "02",
+    title: "List or browse locally",
+    body: "Sellers post fresh batches, spices, or crafts priced in £ GBP or ₩ KRW.",
   },
   {
-    id: "uk-buna-box",
-    title: "Coffee Ceremony Starter Box",
-    description:
-      "Roasted Yirgacheffe beans, sealed berbere jar, crunchy barley kolo, and woven scarf.",
-    price: 29,
-    unit: "box",
-    region: "UK",
-    city: "Leeds",
-    category: "mix",
-    seller: "Buna Collective",
-    schedule: "Ships Mon & Thu",
-    image: "/images/cat-mix.jpg",
-    imagePosition: "center",
-  },
-  {
-    id: "kr-spices",
-    title: "Berbere, Mitmita & Shiro Trio",
-    description:
-      "Small-batch spice jars and golden chickpea shiro packed cleanly for Korean parcel delivery.",
-    price: 22000,
-    unit: "3-bowl bundle",
-    region: "KR",
-    city: "Suwon",
-    category: "food-spices",
-    seller: "Hana Pantry",
-    schedule: "Ships Tue & Fri",
-    image: "/images/cat-food-spices.jpg",
-    imagePosition: "70% 60%",
-  },
-  {
-    id: "kr-mesob",
-    title: "Handwoven Mesob & Buna Pair",
-    description:
-      "Colorful woven serving basket lid and compact clay coffee set suited for apartment dining.",
-    price: 65000,
-    unit: "each",
-    region: "KR",
-    city: "Ansan",
-    category: "traditional-goods",
-    seller: "Addis Crafts KR",
-    schedule: "1 left in batch",
-    image: "/images/cat-traditional.jpg",
-    imagePosition: "85% 35%",
-  },
-  {
-    id: "kr-care-box",
-    title: "Habesha Care Package",
-    description:
-      "A warm welcome box for students and families in Korea — coffee, kolo, spice, and netela.",
-    price: 48000,
-    unit: "gift box",
-    region: "KR",
-    city: "Seoul · Itaewon",
-    category: "mix",
-    seller: "Habesha Table Seoul",
-    schedule: "Weekend pickup",
-    image: "/images/cat-mix.jpg",
-    imagePosition: "35% 45%",
+    step: "03",
+    title: "Pickup or delivery",
+    body: "Agree on a safe neighborhood pickup or quick nationwide parcel delivery.",
   },
 ];
 
-function formatPrice(amount: number, region: "UK" | "KR"): string {
-  return new Intl.NumberFormat(region === "UK" ? "en-GB" : "ko-KR", {
-    style: "currency",
-    currency: region === "UK" ? "GBP" : "KRW",
-    maximumFractionDigits: region === "KR" ? 0 : 2,
-    minimumFractionDigits: 0,
-  }).format(amount);
-}
+const LAUNCH_REGIONS = [
+  {
+    code: "UK",
+    name: "United Kingdom",
+    currency: "GBP (£)",
+    hubs: "London · Manchester · Birmingham · Leeds",
+    note: "Weekend pickup across community hubs or Royal Mail / courier delivery nationwide.",
+  },
+  {
+    code: "KR",
+    name: "South Korea",
+    currency: "KRW (₩)",
+    hubs: "Seoul · Itaewon · Suwon · Ansan · Busan",
+    note: "Easy station pickup near Itaewon or fast 1–2 day parcel shipping across Korea.",
+  },
+];
+
+const TRUST_HIGHLIGHTS = [
+  {
+    title: "Verified email & Google login",
+    body: "Every account on Injera is real and backed by verified authentication.",
+  },
+  {
+    title: "Admin-reviewed community",
+    body: "Invite-only admins keep listings honest and help protect buyers and sellers.",
+  },
+  {
+    title: "Clear local pricing",
+    body: "No confusing currency conversions — see prices in £ or ₩ for your country.",
+  },
+];
 
 export function StandardHome() {
   const [region, setRegion] = useState<Region>("ALL");
   const [category, setCategory] = useState<Category>("ALL");
   const [query, setQuery] = useState("");
 
-  const q = query.trim().toLowerCase();
-  const visible = SAMPLE_LISTINGS.filter((item) => {
-    if (region !== "ALL" && item.region !== region) return false;
-    if (category !== "ALL" && item.category !== category) return false;
-    if (q) {
-      const text = `${item.title} ${item.description} ${item.city} ${item.seller} ${item.schedule}`.toLowerCase();
-      if (!text.includes(q)) return false;
-    }
-    return true;
-  });
+  const activeCategoryLabel =
+    category === "ALL"
+      ? null
+      : CATEGORIES.find((c) => c.slug === category)?.label ?? null;
 
-  const hasFilters = region !== "ALL" || category !== "ALL" || q.length > 0;
+  const hasFilters = region !== "ALL" || category !== "ALL" || query.trim().length > 0;
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      {/* Sticky editorial header — leaves right padding for the global Settings icon */}
+      {/* Clean sticky header — leaves right padding for the global Settings icon */}
       <header className="sticky top-0 z-30 border-b border-foreground/12 bg-background/88 backdrop-blur-md">
         <div className="mx-auto flex h-18 max-w-7xl items-center justify-between gap-4 pl-5 pr-20 sm:pl-8">
           <Link href="/" className="inline-flex shrink-0 items-center gap-2.5">
@@ -188,12 +115,6 @@ export function StandardHome() {
             <a href="#top" className="hover:opacity-75 transition-opacity">
               Home
             </a>
-            <a
-              href="#listings"
-              className="text-foreground/72 hover:text-foreground transition-colors"
-            >
-              Marketplace
-            </a>
           </nav>
 
           <HeaderAuthLink />
@@ -205,7 +126,6 @@ export function StandardHome() {
         <section className="relative overflow-hidden">
           <div className="relative mx-auto max-w-7xl px-4 pt-5 sm:px-6 sm:pt-7">
             <div className="relative min-h-[460px] overflow-hidden rounded-[2rem] border border-foreground/12 shadow-xl sm:min-h-[520px] lg:min-h-[560px]">
-              {/* Real background photograph */}
               <Image
                 src={assetPath("/images/hero-injera.jpg")}
                 alt="Freshly baked Ethiopian teff injera with berbere spice, shiro stew, coffee beans, and a clay jebena"
@@ -214,7 +134,6 @@ export function StandardHome() {
                 sizes="(max-width: 1280px) 100vw, 1280px"
                 className="object-cover object-[70%_center]"
               />
-              {/* Soft warm scrim keeps foreground text razor-sharp across both themes */}
               <div
                 aria-hidden="true"
                 className="absolute inset-0 bg-gradient-to-r from-[#14100E]/92 via-[#14100E]/72 to-[#14100E]/18"
@@ -224,7 +143,6 @@ export function StandardHome() {
                 className="absolute inset-0 bg-gradient-to-t from-[#14100E]/65 via-transparent to-transparent"
               />
 
-              {/* Hero content */}
               <div className="relative z-10 flex min-h-[460px] flex-col justify-between p-7 sm:min-h-[520px] sm:p-12 lg:min-h-[560px] lg:p-14">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-[#F5EFE6]/16 px-3.5 py-1 text-xs font-semibold tracking-wide text-[#F5EFE6] backdrop-blur-md">
@@ -244,7 +162,7 @@ export function StandardHome() {
                     fresh injera, authentic spices, and traditional goods.
                   </p>
 
-                  {/* Floating glass search + region switcher */}
+                  {/* Search + Region pill bar */}
                   <div className="mt-7 flex flex-col gap-2 rounded-3xl bg-[#FBF8F3] p-2 text-[#231914] shadow-2xl sm:flex-row sm:items-center sm:rounded-full">
                     <div className="flex flex-1 items-center gap-2.5 px-3 py-1.5">
                       <svg
@@ -304,9 +222,8 @@ export function StandardHome() {
                   </div>
                 </div>
 
-                {/* Subtle hero footer highlights */}
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-[#F5EFE6]/80">
-                  <span>Fresh Friday batches</span>
+                  <span>Opening soon for sellers</span>
                   <span aria-hidden="true">·</span>
                   <span>Local pickup &amp; nationwide parcel</span>
                   <span aria-hidden="true">·</span>
@@ -322,10 +239,10 @@ export function StandardHome() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">
-                Shop by category
+                What&apos;s coming
               </p>
               <h2 className="mt-1.5 text-2xl font-bold tracking-tight sm:text-3xl">
-                Curated essentials from home
+                Categories on Injera
               </h2>
             </div>
             {category !== "ALL" && (
@@ -342,12 +259,6 @@ export function StandardHome() {
           <div className="mt-7 grid gap-5 md:grid-cols-3">
             {CATEGORIES.map((cat) => {
               const active = category === cat.slug;
-              const count = SAMPLE_LISTINGS.filter(
-                (i) =>
-                  i.category === cat.slug &&
-                  (region === "ALL" || i.region === region)
-              ).length;
-
               return (
                 <button
                   key={cat.slug}
@@ -378,7 +289,7 @@ export function StandardHome() {
                   />
 
                   <span className="absolute right-4 top-4 rounded-full bg-[#F5EFE6]/18 px-3 py-1 text-xs font-semibold text-[#F5EFE6] backdrop-blur-md">
-                    {count} {count === 1 ? "item" : "items"}
+                    0 items yet
                   </span>
 
                   <div className="absolute inset-x-0 bottom-0 p-6">
@@ -393,15 +304,15 @@ export function StandardHome() {
           </div>
         </section>
 
-        {/* Featured Photographic Listings */}
+        {/* Live Listings Area (Honest Day-0 Empty State ready for real Supabase items) */}
         <section id="listings" className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 sm:pt-20">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">
-                Marketplace
+                Live shop feed
               </p>
               <h2 className="mt-1.5 text-2xl font-bold tracking-tight sm:text-3xl">
-                Featured near you
+                {activeCategoryLabel ? activeCategoryLabel : "Community listings"}
               </h2>
             </div>
 
@@ -446,81 +357,113 @@ export function StandardHome() {
             </div>
           </div>
 
-          <p className="mt-3 text-sm text-foreground/65">
-            Showing <span className="font-semibold text-foreground">{visible.length}</span> of{" "}
-            {SAMPLE_LISTINGS.length} sample listings
-          </p>
-
-          {visible.length === 0 ? (
-            <div className="mt-6 rounded-3xl border border-dashed border-foreground/20 bg-surface px-6 py-16 text-center">
-              <p className="text-base font-semibold">No listings match your filter.</p>
-              <button
-                type="button"
-                onClick={() => {
-                  setRegion("ALL");
-                  setCategory("ALL");
-                  setQuery("");
-                }}
-                className="mt-4 rounded-full bg-accent px-5 py-2 text-xs font-semibold text-accent-ink hover:opacity-90 cursor-pointer"
+          <div className="mt-6 rounded-[2rem] border border-dashed border-foreground/22 bg-surface px-6 py-14 text-center sm:px-12 sm:py-16">
+            <div className="mx-auto inline-flex items-center justify-center">
+              <InjeraIcon className="h-14 w-14" />
+            </div>
+            <h3 className="mt-5 text-2xl font-bold tracking-tight">
+              No items posted yet
+            </h3>
+            <p className="mx-auto mt-2.5 max-w-lg text-sm leading-relaxed text-foreground/72 sm:text-base">
+              We&apos;re keeping Injera 100% real — no fake posts. As soon as sellers in{" "}
+              {region === "UK"
+                ? "the United Kingdom"
+                : region === "KR"
+                  ? "South Korea"
+                  : "the UK and South Korea"}{" "}
+              publish{activeCategoryLabel ? ` ${activeCategoryLabel.toLowerCase()}` : " their first items"}, they will appear right here.
+            </p>
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href="/login"
+                className="rounded-full bg-accent px-6 py-3 text-sm font-semibold text-accent-ink transition-opacity hover:opacity-90"
               >
-                Clear filters
-              </button>
+                Join as an early seller
+              </Link>
+              <a
+                href="#how-it-works"
+                className="rounded-full border border-foreground/22 bg-background px-6 py-3 text-sm font-semibold transition-colors hover:border-accent"
+              >
+                See how it works
+              </a>
             </div>
-          ) : (
-            <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {visible.map((item) => (
-                <article
-                  key={item.id}
-                  className="group flex flex-col overflow-hidden rounded-3xl border border-foreground/12 bg-surface transition-all duration-300 hover:-translate-y-1 hover:border-accent/50 hover:shadow-xl"
-                >
-                  <div className="relative aspect-[4/3] overflow-hidden">
-                    <Image
-                      src={assetPath(item.image)}
-                      alt={item.title}
-                      fill
-                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                      style={{ objectPosition: item.imagePosition ?? "center" }}
-                      className="object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-0 bg-gradient-to-t from-[#14100E]/45 via-transparent to-transparent"
-                    />
-                    <span className="absolute left-4 top-4 rounded-full bg-[#FBF8F3]/92 px-3 py-1 font-mono text-[11px] font-bold text-[#231914] shadow-sm">
-                      {item.region} · {item.city}
-                    </span>
-                    <span className="absolute bottom-4 left-4 rounded-full bg-[#14100E]/75 px-3 py-1 text-[11px] font-medium text-[#F5EFE6] backdrop-blur-xs">
-                      {item.schedule}
-                    </span>
-                  </div>
+          </div>
+        </section>
 
-                  <div className="flex flex-1 flex-col p-5">
-                    <p className="text-xs font-semibold uppercase tracking-[0.1em] text-accent">
-                      {CATEGORIES.find((c) => c.slug === item.category)?.label}
-                    </p>
-                    <h3 className="mt-1.5 text-lg font-bold tracking-tight">
-                      {item.title}
-                    </h3>
-                    <p className="mt-2 flex-1 text-sm leading-relaxed text-foreground/72">
-                      {item.description}
-                    </p>
+        {/* How Injera Works */}
+        <section id="how-it-works" className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 sm:pt-20">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">
+            Simple by design
+          </p>
+          <h2 className="mt-1.5 text-2xl font-bold tracking-tight sm:text-3xl">
+            How Injera works
+          </h2>
 
-                    <div className="mt-5 flex items-end justify-between border-t border-foreground/12 pt-4">
-                      <div>
-                        <p className="text-xl font-bold tracking-tight leading-none">
-                          {formatPrice(item.price, item.region)}
-                        </p>
-                        <p className="mt-1 text-xs text-foreground/60">{item.unit}</p>
-                      </div>
-                      <span className="text-xs font-medium text-foreground/70">
-                        {item.seller}
-                      </span>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
+          <div className="mt-7 grid gap-5 md:grid-cols-3">
+            {HOW_IT_WORKS.map((item) => (
+              <div
+                key={item.step}
+                className="rounded-3xl border border-foreground/12 bg-surface p-6 sm:p-7"
+              >
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-accent/18 font-mono text-xs font-bold text-accent">
+                  {item.step}
+                </span>
+                <h3 className="mt-4 text-lg font-bold tracking-tight">{item.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-foreground/72">
+                  {item.body}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Launch Regions */}
+        <section className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 sm:pt-20">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">
+            Starting local
+          </p>
+          <h2 className="mt-1.5 text-2xl font-bold tracking-tight sm:text-3xl">
+            Launching first in two communities
+          </h2>
+
+          <div className="mt-7 grid gap-5 md:grid-cols-2">
+            {LAUNCH_REGIONS.map((loc) => (
+              <article
+                key={loc.code}
+                className="rounded-3xl border border-foreground/12 bg-surface p-7"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-xl font-bold tracking-tight">{loc.name}</h3>
+                  <span className="rounded-full bg-accent px-3 py-1 font-mono text-xs font-bold text-accent-ink">
+                    {loc.currency}
+                  </span>
+                </div>
+                <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-foreground/60">
+                  {loc.hubs}
+                </p>
+                <p className="mt-3 text-sm leading-relaxed text-foreground/75">
+                  {loc.note}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {/* Trust strip */}
+        <section className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 sm:pt-20">
+          <div className="grid gap-5 rounded-[2rem] border border-foreground/12 bg-surface p-6 sm:p-8 md:grid-cols-3">
+            {TRUST_HIGHLIGHTS.map((point) => (
+              <div key={point.title} className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent" />
+                  <h3 className="text-sm font-bold tracking-tight">{point.title}</h3>
+                </div>
+                <p className="pl-4.5 text-sm leading-relaxed text-foreground/70">
+                  {point.body}
+                </p>
+              </div>
+            ))}
+          </div>
         </section>
 
         {/* Split-panel editorial community CTA */}
@@ -528,8 +471,8 @@ export function StandardHome() {
           <div className="grid overflow-hidden rounded-[2rem] border border-foreground/12 bg-surface lg:grid-cols-2">
             <div className="relative min-h-[280px] lg:min-h-[380px]">
               <Image
-                src={assetPath("/images/cat-traditional.jpg")}
-                alt="Traditional Ethiopian jebena, sini cups, netela scarf, and woven mesob"
+                src={assetPath("/images/cat-mix.jpg")}
+                alt="Curated Ethiopian coffee, spice jar, roasted kolo, and woven scarf gift box"
                 fill
                 sizes="(max-width: 1024px) 100vw, 50vw"
                 className="object-cover"
@@ -541,18 +484,19 @@ export function StandardHome() {
                 For local sellers
               </p>
               <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-                Share your kitchen or craft with your city.
+                Be one of the first shops on Injera.
               </h2>
               <p className="mt-4 text-base leading-relaxed text-foreground/75">
                 Baking fresh Friday injera in London or packing homemade shiro in
-                Seoul? We&apos;ll make listing simple and local for your whole community.
+                Seoul? Create your seller account now so you&apos;re ready the moment
+                posting opens.
               </p>
 
               <ul className="mt-6 space-y-2.5 text-sm font-medium">
                 {[
                   "Local prices in GBP (£) and KRW (₩)",
                   "Clear pickup or nationwide courier options",
-                  "Direct trust with verified community sellers",
+                  "Real verified accounts backed by Supabase",
                 ].map((line) => (
                   <li key={line} className="flex items-center gap-2.5">
                     <span className="h-2 w-2 shrink-0 rounded-full bg-accent" />
@@ -562,12 +506,12 @@ export function StandardHome() {
               </ul>
 
               <div className="mt-8 flex flex-wrap gap-3">
-                <a
-                  href="#listings"
+                <Link
+                  href="/login"
                   className="rounded-full bg-accent px-6 py-3 text-sm font-semibold text-accent-ink transition-opacity hover:opacity-90"
                 >
-                  Explore sample listings
-                </a>
+                  Create seller account
+                </Link>
                 <Link
                   href="/"
                   className="rounded-full border border-foreground/22 px-6 py-3 text-sm font-semibold transition-colors hover:border-accent"
@@ -594,15 +538,15 @@ export function StandardHome() {
           </div>
 
           <div className="flex flex-wrap items-center gap-6 text-xs font-medium text-foreground/70">
-            <a href="#categories" className="hover:text-foreground">
-              Categories
+            <a href="#top" className="hover:text-foreground">
+              Home
             </a>
-            <a href="#listings" className="hover:text-foreground">
-              Marketplace
+            <a href="#how-it-works" className="hover:text-foreground">
+              How it works
             </a>
-            <a href="#sell" className="hover:text-foreground">
-              Sell
-            </a>
+            <Link href="/login" className="hover:text-foreground">
+              Sign in
+            </Link>
             <Link href="/" className="hover:text-foreground">
               Intro
             </Link>
