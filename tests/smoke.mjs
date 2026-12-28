@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
+
+const ROOT = process.cwd();
+const PORT = 3095;
+const BASE_URL = `http://127.0.0.1:${PORT}`;
+
+function checkStaticAssets() {
+  // 1. Check natural injera icon colors are locked in both icon.svg and InjeraLogo.tsx.
+  const iconSvg = fs.readFileSync(path.join(ROOT, "src/app/icon.svg"), "utf8");
+  for (const hex of ["#C59B76", "#7A5438", "#4E3320"]) {
+    assert.ok(iconSvg.includes(hex), `icon.svg missing natural injera color ${hex}`);
+  }
+  assert.ok(!iconSvg.includes("prefers-color-scheme"), "icon.svg must not change with theme");
+
+  const logoTsx = fs.readFileSync(
+    path.join(ROOT, "src/components/InjeraLogo.tsx"),
+    "utf8"
+  );
+  for (const hex of ["#C59B76", "#7A5438", "#4E3320"]) {
+    assert.ok(logoTsx.includes(hex), `InjeraLogo.tsx missing natural injera color ${hex}`);
+  }
+
+  // 2. Check top nav removed Categories, Sell, and Start selling, and uses HeaderAuthLink.
+  const homeTsx = fs.readFileSync(
+    path.join(ROOT, "src/components/StandardHome.tsx"),
+    "utf8"
+  );
+  const headerMatch = homeTsx.match(/<header[\s\S]*?<\/header>/);
+  assert.ok(headerMatch, "StandardHome.tsx missing <header>");
+  const header = headerMatch[0];
+  assert.ok(header.includes("HeaderAuthLink"), "Header missing HeaderAuthLink");
+  assert.ok(!header.includes("Categories"), "Header should not contain Categories link");
+  assert.ok(!header.includes(">\n              Sell\n"), "Header should not contain Sell link");
+  assert.ok(!header.includes("Start selling"), "Header should not contain Start selling button");
+
+  // 3. Check all 4 generated marketplace images exist and are substantial JPEGs.
+  for (const img of [
+    "hero-injera.jpg",
+    "cat-food-spices.jpg",
+    "cat-traditional.jpg",
+    "cat-mix.jpg",
+  ]) {
+    const file = path.join(ROOT, "public/images", img);
+    const stat = fs.statSync(file);
+    assert.ok(stat.size > 100_000, `${img} looks too small (${stat.size} bytes)`);
+  }
+
+  console.log("OK static asset & source invariants");
+}
+
+async function waitForServer(timeoutMs = 15000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(`${BASE_URL}/`, { redirect: "manual" });
+      if (res.status === 200) return;
+    } catch {
+      // Server still booting.
+    }
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  throw new Error("next start did not become ready within timeout");
+}
+
+async function main() {
+  checkStaticAssets();
+
+  const server = spawn(
+    process.execPath,
+    [path.join(ROOT, "node_modules/next/dist/bin/next"), "start", "-p", String(PORT), "-H", "127.0.0.1"],
+    { stdio: ["ignore", "pipe", "pipe"] }
+  );
+
+  let stderr = "";
+  server.stderr.on("data", (chunk) => {
+    stderr += chunk.toString();
+  });
+
+  try {
+    await waitForServer();
+
+    const pageChecks = [
+      { path: "/", mustInclude: ["Injera", "Open settings"] },
+      {
+        path: "/home",
+        mustInclude: [
+          "Taste &amp; craft from home",
+          "hero-injera.jpg",
+          "cat-food-spices.jpg",
+          "cat-traditional.jpg",
+          "cat-mix.jpg",
+          "Open settings",
+        ],
+      },
+      {
+        path: "/login",
+        mustInclude: ["Welcome back", "Continue with Google", "Sign in", "Sign up"],
+      },
+      { path: "/verify-email", mustInclude: ["Open settings"] },
+    ];
+
+    for (const check of pageChecks) {
+      const res = await fetch(`${BASE_URL}${check.path}`);
+      assert.equal(res.status, 200, `${check.path} returned HTTP ${res.status}`);
+      const html = await res.text();
+      for (const token of check.mustInclude) {
+        assert.ok(html.includes(token), `${check.path} missing expected text "${token}"`);
+      }
+      console.log(`OK 200 ${check.path} (${html.length} B)`);
+    }
+
+    // Check favicon and images are served properly.
+    const iconRes = await fetch(`${BASE_URL}/icon.svg`);
+    assert.equal(iconRes.status, 200);
+    const iconBody = await iconRes.text();
+    assert.ok(iconBody.includes("#C59B76"), "Served /icon.svg missing #C59B76");
+    console.log(`OK 200 /icon.svg (${iconBody.length} B)`);
+
+    for (const img of [
+      "hero-injera.jpg",
+      "cat-food-spices.jpg",
+      "cat-traditional.jpg",
+      "cat-mix.jpg",
+    ]) {
+      const res = await fetch(`${BASE_URL}/images/${img}`);
+      assert.equal(res.status, 200, `/images/${img} returned HTTP ${res.status}`);
+      const buf = await res.arrayBuffer();
+      assert.ok(buf.byteLength > 100_000, `/images/${img} unexpectedly small`);
+      console.log(`OK 200 /images/${img} (${buf.byteLength} B)`);
+    }
+
+    // Confirm unknown route returns 404.
+    const notFound = await fetch(`${BASE_URL}/this-route-does-not-exist`);
+    assert.equal(notFound.status, 404, `Expected 404 for unknown route, got ${notFound.status}`);
+    console.log("OK 404 /this-route-does-not-exist");
+
+    console.log("ALL SMOKE CHECKS PASSED");
+  } finally {
+    server.kill("SIGTERM");
+    if (stderr.trim()) {
+      console.warn("Server stderr:", stderr.trim());
+    }
+  }
+}
+
+main().catch((err) => {
+  console.error("SMOKE TEST FAILED:", err);
+  process.exit(1);
+});
