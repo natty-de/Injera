@@ -1,13 +1,21 @@
 @import "tailwindcss";
 
 :root {
+  --light-bg: #FAF8F5;
+  --light-fg: #4A1D43;
+  --light-accent: #EAB308;
+  --dark-bg: #181216;
+  --dark-fg: #D8B4FE;
+  --dark-accent: #FACC15;
+
   color-scheme: light;
-  --background: #FAF8F5;
-  --foreground: #4A1D43;
-  --accent: #EAB308;
-  --injera-ring: #4A1D43;
-  --injera-eye: #4A1D43;
-  --injera-steam: #4A1D43;
+  --background: var(--light-bg);
+  --foreground: var(--light-fg);
+  --accent: var(--light-accent);
+  --accent-ink: var(--light-fg);
+  --injera-ring: var(--light-fg);
+  --injera-eye: var(--light-fg);
+  --injera-steam: var(--light-fg);
   --injera-steam-opacity: 0.24;
   --injera-haze-opacity: 0.14;
 }
@@ -15,12 +23,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --background: #181216;
-    --foreground: #D8B4FE;
-    --accent: #FACC15;
-    --injera-ring: #D8B4FE;
-    --injera-eye: #181216;
-    --injera-steam: #D8B4FE;
+    --background: var(--dark-bg);
+    --foreground: var(--dark-fg);
+    --accent: var(--dark-accent);
+    --accent-ink: var(--dark-bg);
+    --injera-ring: var(--dark-fg);
+    --injera-eye: var(--dark-bg);
+    --injera-steam: var(--dark-fg);
     --injera-steam-opacity: 0.44;
     --injera-haze-opacity: 0.26;
   }
@@ -28,12 +37,13 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: #181216;
-  --foreground: #D8B4FE;
-  --accent: #FACC15;
-  --injera-ring: #D8B4FE;
-  --injera-eye: #181216;
-  --injera-steam: #D8B4FE;
+  --background: var(--dark-bg);
+  --foreground: var(--dark-fg);
+  --accent: var(--dark-accent);
+  --accent-ink: var(--dark-bg);
+  --injera-ring: var(--dark-fg);
+  --injera-eye: var(--dark-bg);
+  --injera-steam: var(--dark-fg);
   --injera-steam-opacity: 0.44;
   --injera-haze-opacity: 0.26;
 }
@@ -42,6 +52,7 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -51,30 +62,6 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
   transition: background-color 220ms ease, color 220ms ease;
-}
-
-/* Show moon in light mode (click for dark), sun in dark mode (click for light) */
-.theme-icon-sun {
-  display: none;
-}
-.theme-icon-moon {
-  display: block;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .theme-icon-sun {
-    display: block;
-  }
-  :root:not([data-theme="light"]) .theme-icon-moon {
-    display: none;
-  }
-}
-
-:root[data-theme="dark"] .theme-icon-sun {
-  display: block;
-}
-:root[data-theme="dark"] .theme-icon-moon {
-  display: none;
 }
 
 /* Traditional injera baking animation (mitad pour -> eyes pop -> steam -> ready) */
