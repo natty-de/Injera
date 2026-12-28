@@ -1,0 +1,327 @@
+import { assetPath } from "./asset.ts";
+import { getSupabaseClient } from "./supabase.ts";
+
+export type ListingCategory = "food-spices" | "traditional-goods" | "mix";
+export type ListingRegion = "UK" | "KR";
+export type ListingFulfillment = "pickup" | "delivery" | "both";
+export type ListingContactApp = "WhatsApp" | "Telegram" | "KakaoTalk";
+export type ListingStatus = "draft" | "active" | "paused" | "sold";
+
+export interface ListingRecord {
+  id: string;
+  seller_id: string;
+  seller_name: string;
+  title: string;
+  description: string;
+  category: ListingCategory;
+  region: ListingRegion;
+  city: string;
+  neighborhood: string;
+  price: number;
+  unit: string;
+  fulfillment: ListingFulfillment;
+  schedule: string;
+  contact_app: ListingContactApp;
+  contact_handle: string;
+  image_url: string | null;
+  status: ListingStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ListingFormInput {
+  title: string;
+  description: string;
+  category: ListingCategory;
+  region: ListingRegion;
+  city: string;
+  neighborhood: string;
+  price: number;
+  unit: string;
+  fulfillment: ListingFulfillment;
+  schedule: string;
+  contact_app: ListingContactApp;
+  contact_handle: string;
+  image_url: string | null;
+  status: ListingStatus;
+}
+
+export const CATEGORY_OPTIONS: {
+  slug: ListingCategory;
+  label: string;
+  note: string;
+  fallbackImage: string;
+}[] = [
+  {
+    slug: "food-spices",
+    label: "Food & Spices",
+    note: "Fresh injera, berbere, shiro & coffee",
+    fallbackImage: "/images/cat-food-spices.jpg",
+  },
+  {
+    slug: "traditional-goods",
+    label: "Traditional Goods",
+    note: "Jebena sets, mesob, netela & kemis",
+    fallbackImage: "/images/cat-traditional.jpg",
+  },
+  {
+    slug: "mix",
+    label: "Mix & Gift Boxes",
+    note: "Curated bundles, coffee & kolo",
+    fallbackImage: "/images/cat-mix.jpg",
+  },
+];
+
+export const REGION_OPTIONS: {
+  code: ListingRegion;
+  label: string;
+  currency: string;
+  symbol: "£" | "₩";
+  defaultCity: string;
+  defaultContact: ListingContactApp;
+}[] = [
+  {
+    code: "UK",
+    label: "United Kingdom (£)",
+    currency: "GBP",
+    symbol: "£",
+    defaultCity: "London",
+    defaultContact: "WhatsApp",
+  },
+  {
+    code: "KR",
+    label: "South Korea (₩)",
+    currency: "KRW",
+    symbol: "₩",
+    defaultCity: "Seoul",
+    defaultContact: "KakaoTalk",
+  },
+];
+
+export const STATUS_META: Record<
+  ListingStatus,
+  { label: string; description: string }
+> = {
+  active: { label: "Active", description: "Visible on /home right now" },
+  draft: { label: "Draft", description: "Saved privately for later" },
+  paused: { label: "Paused", description: "Hidden while out of stock" },
+  sold: { label: "Sold", description: "Marked finished / sold out" },
+};
+
+export function getCategoryLabel(slug: ListingCategory): string {
+  return CATEGORY_OPTIONS.find((c) => c.slug === slug)?.label ?? slug;
+}
+
+export function getCategoryFallbackImage(slug: ListingCategory): string {
+  const path =
+    CATEGORY_OPTIONS.find((c) => c.slug === slug)?.fallbackImage ??
+    "/images/cat-food-spices.jpg";
+  return assetPath(path);
+}
+
+export function formatListingPrice(amount: number, region: ListingRegion): string {
+  return new Intl.NumberFormat(region === "UK" ? "en-GB" : "ko-KR", {
+    style: "currency",
+    currency: region === "UK" ? "GBP" : "KRW",
+    maximumFractionDigits: region === "KR" ? 0 : 2,
+    minimumFractionDigits: region === "UK" && !Number.isInteger(amount) ? 2 : 0,
+  }).format(amount);
+}
+
+export function formatFulfillmentLabel(mode: ListingFulfillment): string {
+  if (mode === "pickup") return "Pickup only";
+  if (mode === "delivery") return "Delivery only";
+  return "Pickup & Delivery";
+}
+
+export function validateListingInput(input: ListingFormInput): string | null {
+  if (input.title.trim().length < 2) {
+    return "Please enter an item title (at least 2 characters).";
+  }
+  if (input.title.trim().length > 120) {
+    return "Item title must be 120 characters or fewer.";
+  }
+  if (input.city.trim().length < 2) {
+    return "Please enter a city (e.g., London or Seoul).";
+  }
+  if (!Number.isFinite(input.price) || input.price <= 0) {
+    return "Please enter a price greater than 0.";
+  }
+  if (input.unit.trim().length < 1) {
+    return "Please specify a unit (e.g., pack of 10, 500g, each).";
+  }
+  if (input.description.length > 2000) {
+    return "Description must be 2000 characters or fewer.";
+  }
+  return null;
+}
+
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+export function validateImageFile(file: File): string | null {
+  if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+    return "Please upload a JPEG, PNG, or WebP image.";
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    return "Image must be 5 MB or smaller.";
+  }
+  return null;
+}
+
+export async function uploadListingImage(
+  userId: string,
+  file: File
+): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const validation = validateImageFile(file);
+  if (validation) return { ok: false, error: validation };
+
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: "Supabase is not configured." };
+
+  const ext =
+    file.type === "image/png"
+      ? "png"
+      : file.type === "image/webp"
+        ? "webp"
+        : "jpg";
+  const fileName = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+  const { error } = await client.storage
+    .from("listing-images")
+    .upload(fileName, file, {
+      contentType: file.type,
+      upsert: false,
+    });
+
+  if (error) return { ok: false, error: error.message };
+
+  const { data } = client.storage.from("listing-images").getPublicUrl(fileName);
+  return { ok: true, url: data.publicUrl };
+}
+
+export async function fetchActiveListings(): Promise<ListingRecord[]> {
+  const client = getSupabaseClient();
+  if (!client) return [];
+
+  const { data, error } = await client
+    .from("listings")
+    .select("*")
+    .eq("status", "active")
+    .order("created_at", { ascending: false });
+
+  if (error || !data) return [];
+  return (data as ListingRecord[]).map((row) => ({
+    ...row,
+    price: Number(row.price),
+  }));
+}
+
+export async function fetchMyListings(
+  sellerId: string
+): Promise<{ ok: true; listings: ListingRecord[] } | { ok: false; error: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: "Supabase is not configured." };
+
+  const { data, error } = await client
+    .from("listings")
+    .select("*")
+    .eq("seller_id", sellerId)
+    .order("created_at", { ascending: false });
+
+  if (error) return { ok: false, error: error.message };
+  return {
+    ok: true,
+    listings: ((data ?? []) as ListingRecord[]).map((row) => ({
+      ...row,
+      price: Number(row.price),
+    })),
+  };
+}
+
+export async function createListing(
+  sellerId: string,
+  input: ListingFormInput
+): Promise<{ ok: true; listing: ListingRecord } | { ok: false; error: string }> {
+  const validation = validateListingInput(input);
+  if (validation) return { ok: false, error: validation };
+
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: "Supabase is not configured." };
+
+  const { data, error } = await client
+    .from("listings")
+    .insert({
+      seller_id: sellerId,
+      title: input.title.trim(),
+      description: input.description.trim(),
+      category: input.category,
+      region: input.region,
+      city: input.city.trim(),
+      neighborhood: input.neighborhood.trim(),
+      price: input.price,
+      unit: input.unit.trim(),
+      fulfillment: input.fulfillment,
+      schedule: input.schedule.trim(),
+      contact_app: input.contact_app,
+      contact_handle: input.contact_handle.trim(),
+      image_url: input.image_url,
+      status: input.status,
+    })
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    return { ok: false, error: error?.message ?? "Could not save listing." };
+  }
+  const row = data as ListingRecord;
+  return { ok: true, listing: { ...row, price: Number(row.price) } };
+}
+
+export async function updateListing(
+  id: string,
+  input: Partial<ListingFormInput>
+): Promise<{ ok: true; listing: ListingRecord } | { ok: false; error: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: "Supabase is not configured." };
+
+  const patch: Record<string, unknown> = {};
+  if (input.title !== undefined) patch.title = input.title.trim();
+  if (input.description !== undefined) patch.description = input.description.trim();
+  if (input.category !== undefined) patch.category = input.category;
+  if (input.region !== undefined) patch.region = input.region;
+  if (input.city !== undefined) patch.city = input.city.trim();
+  if (input.neighborhood !== undefined) patch.neighborhood = input.neighborhood.trim();
+  if (input.price !== undefined) patch.price = input.price;
+  if (input.unit !== undefined) patch.unit = input.unit.trim();
+  if (input.fulfillment !== undefined) patch.fulfillment = input.fulfillment;
+  if (input.schedule !== undefined) patch.schedule = input.schedule.trim();
+  if (input.contact_app !== undefined) patch.contact_app = input.contact_app;
+  if (input.contact_handle !== undefined) patch.contact_handle = input.contact_handle.trim();
+  if (input.image_url !== undefined) patch.image_url = input.image_url;
+  if (input.status !== undefined) patch.status = input.status;
+
+  const { data, error } = await client
+    .from("listings")
+    .update(patch)
+    .eq("id", id)
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    return { ok: false, error: error?.message ?? "Could not update listing." };
+  }
+  const row = data as ListingRecord;
+  return { ok: true, listing: { ...row, price: Number(row.price) } };
+}
+
+export async function deleteListing(
+  id: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: "Supabase is not configured." };
+
+  const { error } = await client.from("listings").delete().eq("id", id);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}

@@ -273,9 +273,12 @@ async function main() {
     assert.ok(headerText.includes("Home"), "Header missing Home");
     assert.ok(headerText.includes("Sign in"), "Header missing Sign in");
 
-    // Confirm honest Day-0 empty state (no fake posts) + region switch updates text cleanly.
+    // Confirm honest Day-0 empty state appears after live Supabase fetch completes.
+    await cdp.waitFor(
+      `document.body.innerText.includes('No items posted yet')`,
+      "honest empty state after Supabase fetch"
+    );
     const pageText = await cdp.eval(`document.body.innerText`);
-    assert.ok(pageText.includes("No items posted yet"), "Missing honest empty state");
     assert.ok(pageText.includes("How Injera works"), "Missing How Injera works section");
 
     await cdp.eval(`
@@ -338,6 +341,16 @@ async function main() {
       "/verify-email handles error state cleanly"
     );
     console.log("OK E2E 3: Real Supabase /login UI, Buyer/Seller roles, Admin invite-only, /verify-email error state");
+
+    // ---------------------------------------------------------
+    // 4. Seller Studio (/seller): clean auth gate when signed out
+    // ---------------------------------------------------------
+    await cdp.send("Page.navigate", { url: `${BASE_URL}/seller` });
+    await cdp.waitFor(
+      `document.body.innerText.includes('Sign in to open Seller Studio')`,
+      "/seller shows auth gate when signed out"
+    );
+    console.log("OK E2E 4: /seller auth gate renders cleanly");
 
     assert.deepEqual(pageErrors, [], `Uncaught page errors: ${pageErrors.join("; ")}`);
     assert.deepEqual(failedRequests, [], `Failed network requests: ${failedRequests.join("; ")}`);

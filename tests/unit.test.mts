@@ -66,6 +66,12 @@ import {
 } from "../src/lib/theme.ts";
 import { assetPath } from "../src/lib/asset.ts";
 import { isValidEmail, ROLE_META, validateSignupInput } from "../src/lib/auth.ts";
+import {
+  formatFulfillmentLabel,
+  formatListingPrice,
+  getCategoryLabel,
+  validateListingInput,
+} from "../src/lib/listings.ts";
 
 beforeEach(() => {
   mockStorage.clear();
@@ -187,5 +193,46 @@ describe("auth validation & role metadata", () => {
     assert.equal(ROLE_META.seller.label, "Seller");
     assert.equal(ROLE_META.admin.label, "Admin");
     assert.match(ROLE_META.admin.description, /invite-only/i);
+  });
+});
+
+describe("listing helpers & validation", () => {
+  it("formats UK GBP and South Korea KRW prices cleanly", () => {
+    assert.equal(formatListingPrice(12, "UK"), "£12");
+    assert.equal(formatListingPrice(14.5, "UK"), "£14.50");
+    assert.equal(formatListingPrice(18000, "KR"), "₩18,000");
+  });
+
+  it("formats category and fulfillment labels", () => {
+    assert.equal(getCategoryLabel("food-spices"), "Food & Spices");
+    assert.equal(getCategoryLabel("traditional-goods"), "Traditional Goods");
+    assert.equal(getCategoryLabel("mix"), "Mix & Gift Boxes");
+    assert.equal(formatFulfillmentLabel("pickup"), "Pickup only");
+    assert.equal(formatFulfillmentLabel("delivery"), "Delivery only");
+    assert.equal(formatFulfillmentLabel("both"), "Pickup & Delivery");
+  });
+
+  it("validates required listing fields strictly", () => {
+    const valid = {
+      title: "Fresh Teff Injera",
+      description: "Baked Friday morning.",
+      category: "food-spices" as const,
+      region: "UK" as const,
+      city: "London",
+      neighborhood: "Peckham",
+      price: 12,
+      unit: "pack of 10",
+      fulfillment: "both" as const,
+      schedule: "Fridays",
+      contact_app: "WhatsApp" as const,
+      contact_handle: "@selam",
+      image_url: null,
+      status: "active" as const,
+    };
+    assert.equal(validateListingInput(valid), null);
+    assert.ok(validateListingInput({ ...valid, title: "A" }));
+    assert.ok(validateListingInput({ ...valid, city: "" }));
+    assert.ok(validateListingInput({ ...valid, price: 0 }));
+    assert.ok(validateListingInput({ ...valid, unit: "" }));
   });
 });

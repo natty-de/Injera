@@ -102,6 +102,7 @@ async function main() {
         mustInclude: ["Welcome back", "Continue with Google", "Sign in", "Sign up"],
       },
       { path: "/verify-email", mustInclude: ["Open settings"] },
+      { path: "/seller", mustInclude: ["Open settings", "Seller Studio"] },
     ];
 
     for (const check of pageChecks) {
