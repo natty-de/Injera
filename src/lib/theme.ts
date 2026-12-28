@@ -16,14 +16,14 @@ export const PALETTE_STORAGE_KEY = "injera-palette";
 
 export const DEFAULT_PALETTE: ThemePalette = {
   light: {
-    bg: "#FAF8F5",
-    fg: "#4A1D43",
-    accent: "#EAB308",
+    bg: "#FBF8F3",
+    fg: "#231914",
+    accent: "#B84422",
   },
   dark: {
-    bg: "#181216",
-    fg: "#D8B4FE",
-    accent: "#FACC15",
+    bg: "#14100E",
+    fg: "#F5EFE6",
+    accent: "#E09A3E",
   },
 };
 

@@ -1,23 +1,24 @@
 @import "tailwindcss";
 
 :root {
-  --light-bg: #FAF8F5;
-  --light-fg: #4A1D43;
-  --light-accent: #EAB308;
-  --dark-bg: #181216;
-  --dark-fg: #D8B4FE;
-  --dark-accent: #FACC15;
+  --light-bg: #FBF8F3;
+  --light-fg: #231914;
+  --light-accent: #B84422;
+  --dark-bg: #14100E;
+  --dark-fg: #F5EFE6;
+  --dark-accent: #E09A3E;
 
   color-scheme: light;
   --background: var(--light-bg);
   --foreground: var(--light-fg);
   --accent: var(--light-accent);
-  --accent-ink: var(--light-fg);
+  --accent-ink: var(--light-bg);
+  --surface: color-mix(in srgb, var(--light-bg) 93%, var(--light-fg) 7%);
   --injera-ring: var(--light-fg);
   --injera-eye: var(--light-fg);
   --injera-steam: var(--light-fg);
-  --injera-steam-opacity: 0.24;
-  --injera-haze-opacity: 0.14;
+  --injera-steam-opacity: 0.22;
+  --injera-haze-opacity: 0.13;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -27,11 +28,12 @@
     --foreground: var(--dark-fg);
     --accent: var(--dark-accent);
     --accent-ink: var(--dark-bg);
+    --surface: color-mix(in srgb, var(--dark-bg) 91%, var(--dark-fg) 9%);
     --injera-ring: var(--dark-fg);
     --injera-eye: var(--dark-bg);
     --injera-steam: var(--dark-fg);
-    --injera-steam-opacity: 0.44;
-    --injera-haze-opacity: 0.26;
+    --injera-steam-opacity: 0.42;
+    --injera-haze-opacity: 0.24;
   }
 }
 
@@ -41,11 +43,12 @@
   --foreground: var(--dark-fg);
   --accent: var(--dark-accent);
   --accent-ink: var(--dark-bg);
+  --surface: color-mix(in srgb, var(--dark-bg) 91%, var(--dark-fg) 9%);
   --injera-ring: var(--dark-fg);
   --injera-eye: var(--dark-bg);
   --injera-steam: var(--dark-fg);
-  --injera-steam-opacity: 0.44;
-  --injera-haze-opacity: 0.26;
+  --injera-steam-opacity: 0.42;
+  --injera-haze-opacity: 0.24;
 }
 
 @theme inline {
@@ -53,8 +56,13 @@
   --color-foreground: var(--foreground);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
+  --color-surface: var(--surface);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
@@ -254,6 +262,9 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   body {
     transition: none;
   }

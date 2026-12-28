@@ -1,0 +1,7 @@
+const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
+/** Prefix static public/ assets cleanly so they work both locally and on GitHub Pages. */
+export function assetPath(path: string): string {
+  if (!path.startsWith("/")) return `${BASE_PATH}/${path}`;
+  return `${BASE_PATH}${path}`;
+}

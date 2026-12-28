@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <style>
-    .disc { fill: #EAB308; stroke: #4A1D43; }
-    .eye { fill: #4A1D43; }
+    .disc { fill: #B84422; stroke: #231914; }
+    .eye { fill: #231914; }
     @media (prefers-color-scheme: dark) {
-      .disc { fill: #FACC15; stroke: #D8B4FE; }
-      .eye { fill: #181216; }
+      .disc { fill: #E09A3E; stroke: #F5EFE6; }
+      .eye { fill: #14100E; }
     }
   </style>
   <path

@@ -123,10 +123,10 @@ export function InjeraBakeTransition({
     if (!ctx) return;
 
     const styles = getComputedStyle(document.documentElement);
-    const accent = styles.getPropertyValue("--accent").trim() || "#EAB308";
-    const eyeColor = styles.getPropertyValue("--injera-eye").trim() || "#4A1D43";
+    const accent = styles.getPropertyValue("--accent").trim() || "#B84422";
+    const eyeColor = styles.getPropertyValue("--injera-eye").trim() || "#231914";
     const steamColor = styles.getPropertyValue("--injera-steam").trim() || eyeColor;
-    const bgColor = styles.getPropertyValue("--background").trim() || "#FAF8F5";
+    const bgColor = styles.getPropertyValue("--background").trim() || "#FBF8F3";
     const isDark =
       document.documentElement.dataset.theme === "dark" ||
       (document.documentElement.dataset.theme !== "light" &&
