@@ -12,42 +12,35 @@ import {
   signInWithEmail,
   signInWithGoogle,
   signUpWithEmail,
-  type UserRole,
+  type SignupRole,
 } from "@/lib/auth";
+import { isSupabaseConfigured } from "@/lib/supabase";
 
 type AuthMode = "signin" | "signup";
 
-const ROLE_ORDER: UserRole[] = ["buyer", "seller", "admin"];
+const SIGNUP_ROLES: SignupRole[] = ["buyer", "seller"];
 
 export function AuthPageClient() {
   const router = useRouter();
   const [mode, setMode] = useState<AuthMode>("signin");
-  const [role, setRole] = useState<UserRole>("buyer");
+  const [role, setRole] = useState<SignupRole>("buyer");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
-
-  // Email verification step state
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
-  const [verificationPath, setVerificationPath] = useState<string | null>(null);
-
-  // Google demo picker state
-  const [googleOpen, setGoogleOpen] = useState(false);
-  const [googleName, setGoogleName] = useState("");
-  const [googleEmail, setGoogleEmail] = useState("");
-  const [googleRole, setGoogleRole] = useState<UserRole>("buyer");
 
   function switchMode(next: AuthMode) {
     setMode(next);
     setError("");
     setInfo("");
     setPendingEmail(null);
-    setVerificationPath(null);
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -68,16 +61,18 @@ export function AuthPageClient() {
           setError(result.error);
           return;
         }
-        setPendingEmail(result.account.email);
-        setVerificationPath(result.verificationPath);
-        setPassword("");
+        if (result.needsVerification) {
+          setPendingEmail(result.email);
+          setPassword("");
+        } else {
+          router.push("/home");
+        }
       } else {
         const result = await signInWithEmail(email, password);
         if (!result.ok) {
           setError(result.error);
-          if (result.needsVerification && result.verificationPath) {
+          if (result.needsVerification) {
             setPendingEmail(email.trim().toLowerCase());
-            setVerificationPath(result.verificationPath);
           }
           return;
         }
@@ -88,37 +83,37 @@ export function AuthPageClient() {
     }
   }
 
-  function handleResend() {
+  async function handleResend() {
     if (!pendingEmail) return;
-    const res = resendVerificationEmail(pendingEmail);
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
+    setResending(true);
     setError("");
-    setVerificationPath(res.verificationPath);
-    setInfo("A fresh verification link has been generated below.");
+    setInfo("");
+    try {
+      const res = await resendVerificationEmail(pendingEmail);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setInfo("Verification email sent! Please check your inbox and spam folder.");
+    } finally {
+      setResending(false);
+    }
   }
 
-  function handleGoogleConfirm(event: FormEvent) {
-    event.preventDefault();
+  async function handleGoogle() {
     setError("");
-    const result = signInWithGoogle({
-      name: googleName || "Google User",
-      email: googleEmail,
-      role: googleRole,
-    });
-    if (!result.ok) {
-      setError(result.error);
-      return;
+    setInfo("");
+    setGoogleLoading(true);
+    try {
+      const result = await signInWithGoogle();
+      if (!result.ok) {
+        setError(result.error);
+      }
+      // On success, browser redirects to Google OAuth consent screen.
+    } finally {
+      setGoogleLoading(false);
     }
-    router.push("/home");
   }
-
-  const fullVerifyUrl =
-    verificationPath && typeof window !== "undefined"
-      ? `${window.location.origin}${assetPath(verificationPath)}`
-      : verificationPath;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -156,19 +151,19 @@ export function AuthPageClient() {
               UK · South Korea
             </p>
             <h2 className="mt-2 text-3xl font-bold leading-tight tracking-tight">
-              One account for buyers, sellers, and admins.
+              One trusted account for Injera.
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-[#F5EFE6]/82">
-              Find fresh injera and spices near you, run your diaspora shop, or
-              help keep the community safe.
+              Shop fresh injera and spices near you or run your local diaspora
+              storefront with verified email login.
             </p>
           </div>
         </section>
 
         {/* Right auth card */}
         <section className="flex flex-col justify-center rounded-[2rem] border border-foreground/12 bg-surface p-6 sm:p-10 lg:col-span-7">
-          {pendingEmail && verificationPath ? (
-            /* Check your email verification state */
+          {pendingEmail ? (
+            /* Real "Check your inbox" verification state */
             <div className="mx-auto w-full max-w-md py-4">
               <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-accent/20 text-accent">
                 <svg
@@ -187,50 +182,41 @@ export function AuthPageClient() {
               </div>
 
               <h1 className="mt-5 text-2xl font-bold tracking-tight sm:text-3xl">
-                Verify your email
+                Check your email
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-foreground/75">
-                We created a verification link for{" "}
+                We sent a real verification link to{" "}
                 <span className="font-semibold text-foreground">{pendingEmail}</span>.
-                Click the link from your email to activate your account and sign in.
+                Open that email and click the link to activate your account.
               </p>
 
-              {/* Honest demo preview link */}
-              <div className="mt-6 rounded-2xl border border-foreground/15 bg-background p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent">
-                  Demo inbox preview
+              <div className="mt-6 rounded-2xl border border-foreground/15 bg-background p-4 text-xs leading-relaxed text-foreground/70">
+                <p className="font-semibold text-foreground">Didn&apos;t see it?</p>
+                <p className="mt-1">
+                  Check your spam or promotions folder, or wait a minute and resend
+                  the verification email below.
                 </p>
-                <p className="mt-1.5 text-xs leading-relaxed text-foreground/70">
-                  Real email sending isn&apos;t connected yet — click the button below
-                  to simulate opening the verification link sent to your inbox.
-                </p>
-                <Link
-                  href={verificationPath}
-                  className="mt-4 inline-flex w-full items-center justify-center rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink transition-opacity hover:opacity-90"
-                >
-                  Click verification link →
-                </Link>
-                {fullVerifyUrl && (
-                  <p className="mt-2.5 break-all font-mono text-[10px] text-foreground/55">
-                    {fullVerifyUrl}
-                  </p>
-                )}
               </div>
 
               {info && (
-                <p className="mt-4 text-xs font-semibold text-accent">{info}</p>
+                <p className="mt-4 rounded-xl bg-accent/15 px-3.5 py-2 text-xs font-semibold text-foreground">
+                  {info}
+                </p>
               )}
               {error && (
-                <p className="mt-4 text-xs font-semibold text-accent">{error}</p>
+                <p className="mt-4 rounded-xl border border-accent/40 bg-accent/12 px-3.5 py-2 text-xs font-semibold text-foreground">
+                  {error}
+                </p>
               )}
 
               <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm">
                 <button
                   type="button"
+                  disabled={resending}
                   onClick={handleResend}
-                  className="font-semibold underline underline-offset-4 hover:opacity-75 cursor-pointer"
+                  className="font-semibold underline underline-offset-4 hover:opacity-75 disabled:opacity-50 cursor-pointer"
                 >
-                  Resend verification link
+                  {resending ? "Sending..." : "Resend verification email"}
                 </button>
                 <button
                   type="button"
@@ -243,15 +229,21 @@ export function AuthPageClient() {
             </div>
           ) : (
             <div className="mx-auto w-full max-w-md">
-              {/* Heading */}
               <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
                 {mode === "signin" ? "Welcome back" : "Create your account"}
               </h1>
               <p className="mt-1.5 text-sm text-foreground/70">
                 {mode === "signin"
-                  ? "Sign in with Google or your email address."
-                  : "Pick your role, enter your details, and verify your email."}
+                  ? "Sign in with Google or your verified email address."
+                  : "Choose Buyer or Seller, then verify your email to get started."}
               </p>
+
+              {!isSupabaseConfigured && (
+                <p className="mt-4 rounded-2xl border border-accent/40 bg-accent/12 px-4 py-2.5 text-xs font-semibold text-foreground">
+                  Supabase env keys are missing. Add `NEXT_PUBLIC_SUPABASE_URL` and
+                  `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to `.env.local`.
+                </p>
+              )}
 
               {/* Sign in / Sign up tabs */}
               <div
@@ -287,14 +279,12 @@ export function AuthPageClient() {
                 </button>
               </div>
 
-              {/* Google sign-in button */}
+              {/* Real Google OAuth button */}
               <button
                 type="button"
-                onClick={() => {
-                  setGoogleOpen((prev) => !prev);
-                  setError("");
-                }}
-                className="mt-5 flex w-full items-center justify-center gap-2.5 rounded-full border border-foreground/20 bg-background px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:border-accent cursor-pointer"
+                disabled={googleLoading}
+                onClick={handleGoogle}
+                className="mt-5 flex w-full items-center justify-center gap-2.5 rounded-full border border-foreground/20 bg-background px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:border-accent disabled:opacity-60 cursor-pointer"
               >
                 <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" aria-hidden="true">
                   <path
@@ -314,70 +304,8 @@ export function AuthPageClient() {
                     d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
                   />
                 </svg>
-                Continue with Google
+                {googleLoading ? "Connecting to Google..." : "Continue with Google"}
               </button>
-
-              {/* Inline Google demo flow */}
-              {googleOpen && (
-                <form
-                  onSubmit={handleGoogleConfirm}
-                  className="mt-3 space-y-3 rounded-2xl border border-foreground/15 bg-background p-4"
-                >
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">
-                    Google Sign-In (Demo)
-                  </p>
-                  <p className="text-xs text-foreground/70">
-                    Connect a Google OAuth client ID in the backend phase to use live
-                    pop-ups. For now, test with any Google email and role:
-                  </p>
-                  <input
-                    type="text"
-                    value={googleName}
-                    onChange={(e) => setGoogleName(e.target.value)}
-                    placeholder="Display name (e.g. Natty)"
-                    className="w-full rounded-xl border border-foreground/20 bg-transparent px-3 py-2 text-sm focus:border-accent focus:outline-none"
-                  />
-                  <input
-                    type="email"
-                    required
-                    value={googleEmail}
-                    onChange={(e) => setGoogleEmail(e.target.value)}
-                    placeholder="you@gmail.com"
-                    className="w-full rounded-xl border border-foreground/20 bg-transparent px-3 py-2 text-sm focus:border-accent focus:outline-none"
-                  />
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {ROLE_ORDER.map((r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        onClick={() => setGoogleRole(r)}
-                        className={`rounded-xl border px-2 py-1.5 text-xs font-semibold cursor-pointer ${
-                          googleRole === r
-                            ? "border-accent bg-accent text-accent-ink"
-                            : "border-foreground/15 text-foreground/75 hover:border-foreground/40"
-                        }`}
-                      >
-                        {ROLE_META[r].label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setGoogleOpen(false)}
-                      className="rounded-full px-3 py-1.5 text-xs font-semibold text-foreground/70 hover:text-foreground cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90 cursor-pointer"
-                    >
-                      Continue
-                    </button>
-                  </div>
-                </form>
-              )}
 
               {/* Divider */}
               <div className="my-5 flex items-center gap-3 text-xs text-foreground/55">
@@ -390,13 +318,13 @@ export function AuthPageClient() {
               <form onSubmit={handleSubmit} className="space-y-4">
                 {mode === "signup" && (
                   <>
-                    {/* Role selector (Buyer, Seller, Admin) */}
+                    {/* Role selector (Buyer or Seller; Admin is invite-only server-side) */}
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wider text-foreground/70">
                         Account type
                       </p>
-                      <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                        {ROLE_ORDER.map((r) => {
+                      <div className="mt-2 grid grid-cols-2 gap-2.5">
+                        {SIGNUP_ROLES.map((r) => {
                           const active = role === r;
                           return (
                             <button
@@ -420,12 +348,9 @@ export function AuthPageClient() {
                           );
                         })}
                       </div>
-                      {role === "admin" && (
-                        <p className="mt-2 text-[11px] text-foreground/65">
-                          Note: Admin sign-up is open for testing here; in production,
-                          Admin accounts will be invite-only.
-                        </p>
-                      )}
+                      <p className="mt-2 text-[11px] text-foreground/60">
+                        Admin accounts are invite-only and assigned on the server.
+                      </p>
                     </div>
 
                     <div>
@@ -516,9 +441,8 @@ export function AuthPageClient() {
               </form>
 
               <p className="mt-5 text-center text-[11px] leading-relaxed text-foreground/55">
-                Demo auth stored locally in your browser (SHA-256 hashed passwords).
-                Ready to wire to real Google OAuth &amp; email verification in the
-                backend phase.
+                Secured by Supabase Auth. Roles are enforced by Postgres Row-Level
+                Security on the server.
               </p>
             </div>
           )}

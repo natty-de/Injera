@@ -2,20 +2,31 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { getCurrentSession, ROLE_META, signOut, type SessionUser } from "@/lib/auth";
+import {
+  getSessionUser,
+  ROLE_META,
+  signOut,
+  subscribeToAuthChanges,
+  type SessionUser,
+} from "@/lib/auth";
 
 export function HeaderAuthLink() {
   const [user, setUser] = useState<SessionUser | null>(null);
 
   useEffect(() => {
-    const sync = () => setUser(getCurrentSession());
-    const init = window.setTimeout(sync, 0);
-    window.addEventListener("injera-auth-change", sync);
-    window.addEventListener("storage", sync);
+    let active = true;
+
+    void getSessionUser().then((sessionUser) => {
+      if (active) setUser(sessionUser);
+    });
+
+    const unsubscribe = subscribeToAuthChanges((sessionUser) => {
+      if (active) setUser(sessionUser);
+    });
+
     return () => {
-      window.clearTimeout(init);
-      window.removeEventListener("injera-auth-change", sync);
-      window.removeEventListener("storage", sync);
+      active = false;
+      unsubscribe();
     };
   }, []);
 
@@ -30,7 +41,7 @@ export function HeaderAuthLink() {
         </span>
         <button
           type="button"
-          onClick={signOut}
+          onClick={() => void signOut()}
           className="rounded-full border border-foreground/20 px-3 py-1.5 text-xs font-semibold text-foreground/80 transition-colors hover:border-accent hover:text-foreground cursor-pointer"
         >
           Sign out

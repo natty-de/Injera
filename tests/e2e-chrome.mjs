@@ -312,15 +312,23 @@ async function main() {
     console.log("OK E2E 2: /home images, trimmed nav, region filter, live search");
 
     // ---------------------------------------------------------
-    // 3. Auth E2E: Sign up (Seller) -> Verify Email -> /home -> Sign out -> Google (Admin)
+    // 3. Auth E2E: Real Supabase /login UI (Buyer & Seller only; Admin invite-only)
     // ---------------------------------------------------------
     await cdp.eval(`document.querySelector('header a[href="/login"]').click()`);
     await cdp.waitFor(
       `location.pathname === '/login' && document.body.innerText.includes('Welcome back')`,
       "navigated to /login"
     );
+    assert.ok(
+      (await cdp.eval(`document.body.innerText`)).includes("Continue with Google"),
+      "/login missing Continue with Google"
+    );
+    assert.ok(
+      !(await cdp.eval(`document.body.innerText`)).includes("Supabase env keys are missing"),
+      "Supabase env keys should be configured!"
+    );
 
-    // Switch to Sign up tab.
+    // Switch to Sign up tab and verify Buyer & Seller cards + invite-only Admin note.
     await cdp.eval(`
       [...document.querySelectorAll('[role="tab"]')].find(b => b.textContent.trim() === 'Sign up').click()
     `);
@@ -328,94 +336,23 @@ async function main() {
       `document.body.innerText.includes('Create your account')`,
       "Sign up tab active"
     );
-
-    // Select Seller role.
-    await cdp.eval(`
-      [...document.querySelectorAll('button')].find(b => b.innerText.startsWith('Seller')).click()
-    `);
-
-    // Fill name, email, password and submit.
-    await cdp.eval(`
-      (() => {
-        const setVal = (sel, val) => {
-          const el = document.querySelector(sel);
-          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-          setter.call(el, val);
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        };
-        setVal('#auth-name', 'Selam Test');
-        setVal('#auth-email', 'selam.e2e@example.com');
-        setVal('#auth-password', 'StrongPass2026!');
-        document.querySelector('button[type="submit"]').click();
-      })()
-    `);
-
-    await cdp.waitFor(
-      `document.body.innerText.includes('Verify your email') && document.querySelector('a[href^="/verify-email?"]') !== null`,
-      "verify email screen shown"
-    );
-
-    // Click the verification link -> /verify-email -> auto-verifies -> Seller active.
-    await cdp.eval(`document.querySelector('a[href^="/verify-email?"]').click()`);
-    await cdp.waitFor(
-      `location.pathname === '/verify-email' && document.body.innerText.includes('Email verified!')`,
-      "email verified screen"
-    );
-    const verifiedText = await cdp.eval(`document.body.innerText`);
-    assert.ok(verifiedText.includes("Seller"), "Verified screen should show Seller role");
-
-    // Continue to /home -> confirm signed-in pill in header.
-    await cdp.eval(`document.querySelector('a[href="/home"]').click()`);
-    await cdp.waitFor(
-      `location.pathname === '/home' && document.querySelector('header').innerText.includes('Selam Test')`,
-      "signed-in user shown in header"
-    );
+    const signupText = await cdp.eval(`document.body.innerText`);
+    assert.ok(signupText.includes("Buyer"), "Sign up missing Buyer option");
+    assert.ok(signupText.includes("Seller"), "Sign up missing Seller option");
     assert.ok(
-      (await cdp.eval(`document.querySelector('header').innerText`)).includes("Seller"),
-      "Header missing Seller badge"
+      signupText.includes("Admin accounts are invite-only"),
+      "Sign up missing invite-only Admin notice"
     );
 
-    // Sign out -> Sign in returns.
-    await cdp.eval(`
-      [...document.querySelectorAll('header button')].find(b => b.textContent.trim() === 'Sign out').click()
-    `);
+    // Visit /verify-email with an error query param -> displays clean error state.
+    await cdp.send("Page.navigate", {
+      url: `${BASE_URL}/verify-email?error_description=Link+expired`,
+    });
     await cdp.waitFor(
-      `document.querySelector('header').innerText.includes('Sign in')`,
-      "Sign in shown after sign out"
+      `document.body.innerText.includes("Link couldn't be verified") && document.body.innerText.includes('Link expired')`,
+      "/verify-email handles error state cleanly"
     );
-
-    // Sign in again with Google (demo) as Admin.
-    await cdp.send("Page.navigate", { url: `${BASE_URL}/login` });
-    await cdp.waitFor(
-      `document.body.innerText.includes('Continue with Google')`,
-      "/login loaded for Google flow"
-    );
-    await cdp.eval(`
-      [...document.querySelectorAll('button')].find(b => b.textContent.includes('Continue with Google')).click()
-    `);
-    await cdp.waitFor(
-      `document.body.textContent.includes('Google Sign-In (Demo)')`,
-      "Google demo panel opened"
-    );
-    await cdp.eval(`
-      (() => {
-        const inputs = [...document.querySelectorAll('form input')];
-        const setVal = (el, val) => {
-          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-          setter.call(el, val);
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        };
-        setVal(inputs[0], 'Natty Admin');
-        setVal(inputs[1], 'natty.admin@gmail.com');
-        [...document.querySelectorAll('form button')].find(b => b.textContent.trim() === 'Admin').click();
-        [...document.querySelectorAll('form button')].find(b => b.textContent.trim() === 'Continue').click();
-      })()
-    `);
-    await cdp.waitFor(
-      `location.pathname === '/home' && document.querySelector('header').innerText.includes('Admin')`,
-      "Google Admin session active on /home"
-    );
-    console.log("OK E2E 3: Sign up -> Verify Email -> Seller -> Sign out -> Google Admin");
+    console.log("OK E2E 3: Real Supabase /login UI, Buyer/Seller roles, Admin invite-only, /verify-email error state");
 
     assert.deepEqual(pageErrors, [], `Uncaught page errors: ${pageErrors.join("; ")}`);
     assert.deepEqual(failedRequests, [], `Failed network requests: ${failedRequests.join("; ")}`);

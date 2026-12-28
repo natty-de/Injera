@@ -1,16 +1,9 @@
-export type UserRole = "buyer" | "seller" | "admin";
+import type { User } from "@supabase/supabase-js";
+import { assetPath } from "./asset.ts";
+import { getSupabaseClient } from "./supabase.ts";
 
-export interface AuthAccount {
-  id: string;
-  name: string;
-  email: string;
-  role: UserRole;
-  provider: "email" | "google";
-  passwordHash?: string;
-  emailVerified: boolean;
-  verificationToken?: string;
-  createdAt: string;
-}
+export type UserRole = "buyer" | "seller" | "admin";
+export type SignupRole = "buyer" | "seller";
 
 export interface SessionUser {
   id: string;
@@ -20,9 +13,6 @@ export interface SessionUser {
   provider: "email" | "google";
   emailVerified: boolean;
 }
-
-const ACCOUNTS_KEY = "injera-auth-accounts";
-const SESSION_KEY = "injera-auth-session";
 
 export const ROLE_META: Record<
   UserRole,
@@ -38,209 +28,188 @@ export const ROLE_META: Record<
   },
   admin: {
     label: "Admin",
-    description: "Review listings, verify sellers, and moderate the market.",
+    description: "Invite-only role for verifying sellers and moderating.",
   },
 };
 
-function readAccounts(): AuthAccount[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(ACCOUNTS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as AuthAccount[]) : [];
-  } catch {
-    return [];
-  }
+export function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
-function writeAccounts(accounts: AuthAccount[]) {
-  try {
-    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
-  } catch {
-    // Ignore restricted storage errors.
+export function validateSignupInput(params: {
+  name: string;
+  email: string;
+  password: string;
+}): string | null {
+  if (params.name.trim().length < 2) {
+    return "Please enter your full name.";
   }
+  if (!isValidEmail(params.email)) {
+    return "Please enter a valid email address.";
+  }
+  if (params.password.length < 8) {
+    return "Password must be at least 8 characters.";
+  }
+  return null;
 }
 
-function toSession(account: AuthAccount): SessionUser {
+function getRedirectUrl(): string {
+  if (typeof window === "undefined") return "/verify-email";
+  return `${window.location.origin}${assetPath("/verify-email")}`;
+}
+
+function normalizeRole(value: unknown): UserRole {
+  if (value === "seller" || value === "admin") return value;
+  return "buyer";
+}
+
+function detectProvider(user: User): "email" | "google" {
+  const provider = user.app_metadata?.provider;
+  return provider === "google" ? "google" : "email";
+}
+
+/**
+ * Loads the authoritative profile & role from `public.profiles` (protected by RLS).
+ * Never reads role from user-editable `user_metadata`.
+ */
+async function buildSessionUser(user: User): Promise<SessionUser> {
+  const client = getSupabaseClient();
+  let fullName =
+    (typeof user.user_metadata?.full_name === "string" &&
+      user.user_metadata.full_name.trim()) ||
+    (typeof user.user_metadata?.name === "string" &&
+      user.user_metadata.name.trim()) ||
+    (user.email ? user.email.split("@")[0] : "Member");
+  let role: UserRole = "buyer";
+
+  if (client) {
+    const { data: profile } = await client
+      .from("profiles")
+      .select("full_name, role")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profile) {
+      if (profile.full_name?.trim()) fullName = profile.full_name.trim();
+      role = normalizeRole(profile.role);
+    }
+  }
+
   return {
-    id: account.id,
-    name: account.name,
-    email: account.email,
-    role: account.role,
-    provider: account.provider,
-    emailVerified: account.emailVerified,
+    id: user.id,
+    name: fullName,
+    email: user.email ?? "",
+    role,
+    provider: detectProvider(user),
+    emailVerified: Boolean(user.email_confirmed_at),
   };
 }
 
-export function getCurrentSession(): SessionUser | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as SessionUser;
-  } catch {
-    return null;
-  }
+export async function getSessionUser(): Promise<SessionUser | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+
+  const { data, error } = await client.auth.getUser();
+  if (error || !data.user) return null;
+  return buildSessionUser(data.user);
 }
 
-function writeSession(user: SessionUser | null) {
-  try {
-    if (user) {
-      localStorage.setItem(SESSION_KEY, JSON.stringify(user));
-    } else {
-      localStorage.removeItem(SESSION_KEY);
+export function subscribeToAuthChanges(
+  callback: (user: SessionUser | null) => void
+): () => void {
+  const client = getSupabaseClient();
+  if (!client) return () => {};
+
+  const {
+    data: { subscription },
+  } = client.auth.onAuthStateChange((_event, session) => {
+    if (!session?.user) {
+      callback(null);
+      return;
     }
-    window.dispatchEvent(new Event("injera-auth-change"));
-  } catch {
-    // Ignore restricted storage errors.
-  }
-}
+    void buildSessionUser(session.user).then(callback);
+  });
 
-export function signOut() {
-  writeSession(null);
-}
-
-async function hashPassword(password: string): Promise<string> {
-  if (typeof crypto !== "undefined" && crypto.subtle) {
-    const data = new TextEncoder().encode(`injera-v1:${password}`);
-    const digest = await crypto.subtle.digest("SHA-256", data);
-    return Array.from(new Uint8Array(digest))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-  }
-  return password;
-}
-
-function makeToken(): string {
-  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
-    const bytes = new Uint8Array(16);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes)
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-  }
-  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
-export function isValidEmail(email: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  return () => {
+    subscription.unsubscribe();
+  };
 }
 
 export async function signUpWithEmail(params: {
   name: string;
   email: string;
   password: string;
-  role: UserRole;
-}): Promise<
-  | { ok: true; account: AuthAccount; verificationPath: string }
-  | { ok: false; error: string }
-> {
-  const name = params.name.trim();
+  role: SignupRole;
+}): Promise<{ ok: true; email: string; needsVerification: boolean } | { ok: false; error: string }> {
+  const validationError = validateSignupInput(params);
+  if (validationError) return { ok: false, error: validationError };
+
+  const client = getSupabaseClient();
+  if (!client) {
+    return {
+      ok: false,
+      error: "Supabase is not configured. Check NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.",
+    };
+  }
+
   const email = params.email.trim().toLowerCase();
+  const safeRole: SignupRole = params.role === "seller" ? "seller" : "buyer";
 
-  if (name.length < 2) {
-    return { ok: false, error: "Please enter your full name." };
-  }
-  if (!isValidEmail(email)) {
-    return { ok: false, error: "Please enter a valid email address." };
-  }
-  if (params.password.length < 8) {
-    return { ok: false, error: "Password must be at least 8 characters." };
+  const { data, error } = await client.auth.signUp({
+    email,
+    password: params.password,
+    options: {
+      emailRedirectTo: getRedirectUrl(),
+      data: {
+        full_name: params.name.trim(),
+        // Server trigger in private.handle_new_user() strictly validates this (never allows admin).
+        requested_role: safeRole,
+      },
+    },
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
   }
 
-  const accounts = readAccounts();
-  if (accounts.some((acc) => acc.email === email)) {
+  // Supabase returns an empty identities array when email confirmation is on and email already exists.
+  if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
     return {
       ok: false,
       error: "An account with this email already exists. Try signing in instead.",
     };
   }
 
-  const token = makeToken();
-  const passwordHash = await hashPassword(params.password);
-  const account: AuthAccount = {
-    id: `usr-${Date.now()}`,
-    name,
-    email,
-    role: params.role,
-    provider: "email",
-    passwordHash,
-    emailVerified: false,
-    verificationToken: token,
-    createdAt: new Date().toISOString(),
-  };
-
-  writeAccounts([account, ...accounts]);
-
-  const verificationPath = `/verify-email?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`;
-  return { ok: true, account, verificationPath };
-}
-
-export function resendVerificationEmail(
-  emailInput: string
-): { ok: true; verificationPath: string } | { ok: false; error: string } {
-  const email = emailInput.trim().toLowerCase();
-  const accounts = readAccounts();
-  const index = accounts.findIndex((acc) => acc.email === email);
-  if (index === -1) {
-    return { ok: false, error: "No account found for that email." };
-  }
-  if (accounts[index].emailVerified) {
-    return { ok: false, error: "This email is already verified. You can sign in." };
-  }
-
-  const token = makeToken();
-  accounts[index] = { ...accounts[index], verificationToken: token };
-  writeAccounts(accounts);
-
   return {
     ok: true,
-    verificationPath: `/verify-email?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`,
+    email,
+    needsVerification: !data.session,
   };
 }
 
-export function verifyEmailToken(
-  emailInput: string,
-  tokenInput: string
-): { ok: true; user: SessionUser } | { ok: false; error: string } {
+export async function resendVerificationEmail(
+  emailInput: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const email = emailInput.trim().toLowerCase();
-  const token = tokenInput.trim();
-  if (!email || !token) {
-    return { ok: false, error: "Missing verification token or email." };
+  if (!isValidEmail(email)) {
+    return { ok: false, error: "Please enter a valid email address." };
   }
 
-  const accounts = readAccounts();
-  const index = accounts.findIndex((acc) => acc.email === email);
-  if (index === -1) {
-    return { ok: false, error: "Account not found. Please create an account first." };
+  const client = getSupabaseClient();
+  if (!client) {
+    return { ok: false, error: "Supabase is not configured." };
   }
 
-  const account = accounts[index];
-  if (account.emailVerified) {
-    const user = toSession(account);
-    writeSession(user);
-    return { ok: true, user };
-  }
+  const { error } = await client.auth.resend({
+    type: "signup",
+    email,
+    options: {
+      emailRedirectTo: getRedirectUrl(),
+    },
+  });
 
-  if (account.verificationToken !== token) {
-    return {
-      ok: false,
-      error: "This verification link is invalid or expired. Request a new one from Sign in.",
-    };
-  }
-
-  const updated: AuthAccount = {
-    ...account,
-    emailVerified: true,
-    verificationToken: undefined,
-  };
-  accounts[index] = updated;
-  writeAccounts(accounts);
-
-  const user = toSession(updated);
-  writeSession(user);
-  return { ok: true, user };
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
 }
 
 export async function signInWithEmail(
@@ -248,7 +217,7 @@ export async function signInWithEmail(
   password: string
 ): Promise<
   | { ok: true; user: SessionUser }
-  | { ok: false; error: string; needsVerification?: boolean; verificationPath?: string }
+  | { ok: false; error: string; needsVerification?: boolean }
 > {
   const email = emailInput.trim().toLowerCase();
   if (!isValidEmail(email)) {
@@ -258,78 +227,66 @@ export async function signInWithEmail(
     return { ok: false, error: "Please enter your password." };
   }
 
-  const accounts = readAccounts();
-  const account = accounts.find((acc) => acc.email === email);
-  if (!account) {
-    return { ok: false, error: "No account found with this email." };
+  const client = getSupabaseClient();
+  if (!client) {
+    return { ok: false, error: "Supabase is not configured." };
   }
-  if (account.provider === "google") {
+
+  const { data, error } = await client.auth.signInWithPassword({
+    email,
+    password,
+  });
+
+  if (error) {
+    const needsVerification = /email not confirmed/i.test(error.message);
     return {
       ok: false,
-      error: "This account uses Google sign-in. Click \"Continue with Google\" above.",
+      needsVerification,
+      error: needsVerification
+        ? "Please verify your email address from your inbox before signing in."
+        : error.message,
     };
   }
 
-  const hash = await hashPassword(password);
-  if (account.passwordHash !== hash) {
-    return { ok: false, error: "Incorrect password. Please try again." };
+  if (!data.user) {
+    return { ok: false, error: "Sign-in did not return a user session." };
   }
 
-  if (!account.emailVerified) {
-    const token = account.verificationToken || makeToken();
-    return {
-      ok: false,
-      needsVerification: true,
-      verificationPath: `/verify-email?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`,
-      error: "Please verify your email address before signing in.",
-    };
-  }
-
-  const user = toSession(account);
-  writeSession(user);
+  const user = await buildSessionUser(data.user);
   return { ok: true, user };
 }
 
-export function signInWithGoogle(params: {
-  name: string;
-  email: string;
-  role: UserRole;
-}): { ok: true; user: SessionUser } | { ok: false; error: string } {
-  const email = params.email.trim().toLowerCase();
-  const name = params.name.trim() || email.split("@")[0];
-  if (!isValidEmail(email)) {
-    return { ok: false, error: "Please enter a valid Google email address." };
+export async function signInWithGoogle(): Promise<
+  { ok: true } | { ok: false; error: string }
+> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { ok: false, error: "Supabase is not configured." };
   }
 
-  const accounts = readAccounts();
-  const index = accounts.findIndex((acc) => acc.email === email);
+  const { error } = await client.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: getRedirectUrl(),
+    },
+  });
 
-  let account: AuthAccount;
-  if (index !== -1) {
-    account = {
-      ...accounts[index],
-      name,
-      role: params.role,
-      provider: "google",
-      emailVerified: true,
-      verificationToken: undefined,
-    };
-    accounts[index] = account;
-  } else {
-    account = {
-      id: `google-${Date.now()}`,
-      name,
-      email,
-      role: params.role,
-      provider: "google",
-      emailVerified: true,
-      createdAt: new Date().toISOString(),
-    };
-    accounts.unshift(account);
+  if (error) {
+    if (/provider is not enabled|unsupported provider/i.test(error.message)) {
+      return {
+        ok: false,
+        error:
+          "Google sign-in isn't enabled yet in Supabase. Turn it on under Authentication → Providers → Google using your Google Cloud OAuth Client ID.",
+      };
+    }
+    return { ok: false, error: error.message };
   }
 
-  writeAccounts(accounts);
-  const user = toSession(account);
-  writeSession(user);
-  return { ok: true, user };
+  return { ok: true };
+}
+
+export async function signOut(): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) return;
+  await client.auth.signOut();
 }

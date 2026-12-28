@@ -4,30 +4,64 @@ import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { InjeraIcon } from "@/components/InjeraLogo";
-import { ROLE_META, verifyEmailToken, type SessionUser } from "@/lib/auth";
+import {
+  getSessionUser,
+  ROLE_META,
+  subscribeToAuthChanges,
+  type SessionUser,
+} from "@/lib/auth";
 
 function VerifyEmailContent() {
   const params = useSearchParams();
-  const email = params.get("email") ?? "";
-  const token = params.get("token") ?? "";
+  const errorDesc = params.get("error_description");
 
   const [status, setStatus] = useState<"checking" | "verified" | "error">("checking");
   const [user, setUser] = useState<SessionUser | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const result = verifyEmailToken(email, token);
-      if (result.ok) {
-        setUser(result.user);
+    if (errorDesc) {
+      const timer = window.setTimeout(() => {
+        setError(errorDesc);
+        setStatus("error");
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+
+    let settled = false;
+
+    const unsubscribe = subscribeToAuthChanges((sessionUser) => {
+      if (sessionUser) {
+        settled = true;
+        setUser(sessionUser);
         setStatus("verified");
-      } else {
-        setError(result.error);
+      }
+    });
+
+    // Supabase client automatically exchanges PKCE ?code= on load before resolving getUser().
+    void getSessionUser().then((sessionUser) => {
+      if (settled) return;
+      if (sessionUser) {
+        settled = true;
+        setUser(sessionUser);
+        setStatus("verified");
+      }
+    });
+
+    const fallback = window.setTimeout(() => {
+      if (!settled) {
+        setError(
+          "We couldn't confirm an active session from this link. It may have expired — try signing in or requesting a new verification email."
+        );
         setStatus("error");
       }
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [email, token]);
+    }, 3500);
+
+    return () => {
+      unsubscribe();
+      window.clearTimeout(fallback);
+    };
+  }, [errorDesc]);
 
   return (
     <div className="mx-auto w-full max-w-md rounded-[2rem] border border-foreground/15 bg-surface p-8 text-center shadow-lg">
@@ -38,24 +72,26 @@ function VerifyEmailContent() {
       {status === "checking" && (
         <>
           <h1 className="mt-5 text-2xl font-bold tracking-tight">
-            Verifying your email...
+            Completing sign-in...
           </h1>
-          <p className="mt-2 text-sm text-foreground/70">Just a moment.</p>
+          <p className="mt-2 text-sm text-foreground/70">
+            Confirming your account with Supabase.
+          </p>
         </>
       )}
 
       {status === "verified" && user && (
         <>
           <h1 className="mt-5 text-2xl font-bold tracking-tight">
-            Email verified!
+            You&apos;re verified!
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-foreground/75">
-            Welcome to Injera, <span className="font-semibold text-foreground">{user.name}</span>.
-            Your{" "}
+            Welcome to Injera,{" "}
+            <span className="font-semibold text-foreground">{user.name}</span>. Your{" "}
             <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-bold text-accent-ink">
               {ROLE_META[user.role].label}
             </span>{" "}
-            account ({user.email}) is now active and signed in.
+            account ({user.email}) is active and signed in.
           </p>
           <Link
             href="/home"
@@ -69,7 +105,7 @@ function VerifyEmailContent() {
       {status === "error" && (
         <>
           <h1 className="mt-5 text-2xl font-bold tracking-tight">
-            Verification failed
+            Link couldn&apos;t be verified
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-foreground/75">{error}</p>
           <Link

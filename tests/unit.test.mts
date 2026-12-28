@@ -1,7 +1,7 @@
 import { beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-// Minimal browser globals so auth.ts and theme.ts run identically in Node 24.
+// Minimal browser globals so theme.ts runs identically in Node 24.
 function createStorageMock() {
   const store = new Map<string, string>();
   return {
@@ -30,7 +30,6 @@ function createStyleMock() {
 const mockStorage = createStorageMock();
 const mockStyle = createStyleMock();
 const mockDataset: Record<string, string> = {};
-const events: string[] = [];
 
 Object.defineProperty(globalThis, "localStorage", {
   value: mockStorage,
@@ -50,10 +49,6 @@ Object.defineProperty(globalThis, "document", {
 Object.defineProperty(globalThis, "window", {
   value: {
     localStorage: mockStorage,
-    dispatchEvent: (ev: Event) => {
-      events.push(ev.type);
-      return true;
-    },
     matchMedia: () => ({ matches: false }),
   },
   configurable: true,
@@ -69,21 +64,11 @@ import {
   savePalette,
   setEffectiveTheme,
 } from "../src/lib/theme.ts";
-import {
-  getCurrentSession,
-  isValidEmail,
-  resendVerificationEmail,
-  signInWithEmail,
-  signInWithGoogle,
-  signOut,
-  signUpWithEmail,
-  verifyEmailToken,
-} from "../src/lib/auth.ts";
 import { assetPath } from "../src/lib/asset.ts";
+import { isValidEmail, ROLE_META, validateSignupInput } from "../src/lib/auth.ts";
 
 beforeEach(() => {
   mockStorage.clear();
-  events.length = 0;
   for (const key of Object.keys(mockDataset)) delete mockDataset[key];
   for (const key of [
     "--light-bg",
@@ -158,135 +143,49 @@ describe("assetPath helper", () => {
   });
 });
 
-describe("auth flow (email, verification, roles, google)", () => {
+describe("auth validation & role metadata", () => {
   it("validates email addresses strictly", () => {
     assert.equal(isValidEmail("selam@example.com"), true);
     assert.equal(isValidEmail("bad-email"), false);
     assert.equal(isValidEmail("a@b"), false);
   });
 
-  it("rejects weak sign-up inputs and duplicate emails", async () => {
-    const shortName = await signUpWithEmail({
-      name: "A",
-      email: "a@example.com",
-      password: "Password123!",
-      role: "buyer",
-    });
-    assert.equal(shortName.ok, false);
-
-    const badEmail = await signUpWithEmail({
-      name: "Selam",
-      email: "not-an-email",
-      password: "Password123!",
-      role: "buyer",
-    });
-    assert.equal(badEmail.ok, false);
-
-    const shortPw = await signUpWithEmail({
-      name: "Selam",
-      email: "selam@example.com",
-      password: "short",
-      role: "buyer",
-    });
-    assert.equal(shortPw.ok, false);
-
-    const first = await signUpWithEmail({
-      name: "Selam",
-      email: "selam@example.com",
-      password: "Password123!",
-      role: "buyer",
-    });
-    assert.equal(first.ok, true);
-
-    const dup = await signUpWithEmail({
-      name: "Selam Two",
-      email: "SELAM@example.com",
-      password: "Password123!",
-      role: "seller",
-    });
-    assert.equal(dup.ok, false);
+  it("validates signup name, email, and password length", () => {
+    assert.ok(
+      validateSignupInput({
+        name: "A",
+        email: "selam@example.com",
+        password: "Password123!",
+      })
+    );
+    assert.ok(
+      validateSignupInput({
+        name: "Selam",
+        email: "bad-email",
+        password: "Password123!",
+      })
+    );
+    assert.ok(
+      validateSignupInput({
+        name: "Selam",
+        email: "selam@example.com",
+        password: "short",
+      })
+    );
+    assert.equal(
+      validateSignupInput({
+        name: "Selam",
+        email: "selam@example.com",
+        password: "Password123!",
+      }),
+      null
+    );
   });
 
-  it("hashes password, blocks unverified sign-in, supports resend & verifies email", async () => {
-    const created = await signUpWithEmail({
-      name: "Dawit",
-      email: "dawit@example.com",
-      password: "SecretPassword99",
-      role: "seller",
-    });
-    assert.equal(created.ok, true);
-    if (!created.ok) return;
-
-    // Ensure plaintext password is never stored in localStorage.
-    const rawAccounts = mockStorage.getItem("injera-auth-accounts") ?? "";
-    assert.equal(rawAccounts.includes("SecretPassword99"), false);
-    assert.match(created.account.passwordHash ?? "", /^[0-9a-f]{64}$/);
-
-    // Wrong password rejected.
-    const wrongPw = await signInWithEmail("dawit@example.com", "WrongPass!");
-    assert.equal(wrongPw.ok, false);
-
-    // Unverified login blocked with verification link.
-    const unverified = await signInWithEmail("dawit@example.com", "SecretPassword99");
-    assert.equal(unverified.ok, false);
-    if (!unverified.ok) {
-      assert.equal(unverified.needsVerification, true);
-      assert.ok(unverified.verificationPath?.startsWith("/verify-email?"));
-    }
-
-    // Invalid token fails cleanly.
-    const badVerify = verifyEmailToken("dawit@example.com", "bad-token");
-    assert.equal(badVerify.ok, false);
-
-    // Resend invalidates old token and issues a working new token.
-    const resent = resendVerificationEmail("dawit@example.com");
-    assert.equal(resent.ok, true);
-    if (!resent.ok) return;
-
-    const oldToken = new URL(`http://x${created.verificationPath}`).searchParams.get("token") ?? "";
-    const newToken = new URL(`http://x${resent.verificationPath}`).searchParams.get("token") ?? "";
-    assert.notEqual(oldToken, newToken);
-    assert.equal(verifyEmailToken("dawit@example.com", oldToken).ok, false);
-
-    // Valid token verifies and signs user in as seller.
-    const verified = verifyEmailToken("dawit@example.com", newToken);
-    assert.equal(verified.ok, true);
-    if (verified.ok) {
-      assert.equal(verified.user.role, "seller");
-      assert.equal(verified.user.emailVerified, true);
-    }
-    assert.equal(getCurrentSession()?.email, "dawit@example.com");
-    assert.ok(events.includes("injera-auth-change"));
-
-    // Sign out clears session, then email sign-in works cleanly.
-    signOut();
-    assert.equal(getCurrentSession(), null);
-
-    const signedIn = await signInWithEmail("dawit@example.com", "SecretPassword99");
-    assert.equal(signedIn.ok, true);
-    if (signedIn.ok) {
-      assert.equal(signedIn.user.role, "seller");
-    }
-  });
-
-  it("supports Google sign-in across buyer, seller, and admin roles", async () => {
-    const gAdmin = signInWithGoogle({
-      name: "Natty Admin",
-      email: "admin@gmail.com",
-      role: "admin",
-    });
-    assert.equal(gAdmin.ok, true);
-    if (gAdmin.ok) {
-      assert.equal(gAdmin.user.role, "admin");
-      assert.equal(gAdmin.user.provider, "google");
-      assert.equal(gAdmin.user.emailVerified, true);
-    }
-
-    // Email/password login on a Google account gives clear guidance.
-    const wrongMethod = await signInWithEmail("admin@gmail.com", "anything");
-    assert.equal(wrongMethod.ok, false);
-    if (!wrongMethod.ok) {
-      assert.match(wrongMethod.error, /Google/);
-    }
+  it("defines buyer, seller, and invite-only admin metadata", () => {
+    assert.equal(ROLE_META.buyer.label, "Buyer");
+    assert.equal(ROLE_META.seller.label, "Seller");
+    assert.equal(ROLE_META.admin.label, "Admin");
+    assert.match(ROLE_META.admin.description, /invite-only/i);
   });
 });
