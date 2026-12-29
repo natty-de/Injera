@@ -205,19 +205,42 @@ export async function createDemandOffer(
   };
 }
 
-export async function updateOfferStatus(
-  offerId: string,
-  status: OfferStatus
-): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function acceptOffer(
+  offerId: string
+): Promise<{ ok: true; offer: DemandOfferRecord } | { ok: false; error: string }> {
   const client = getSupabaseClient();
   if (!client) return { ok: false, error: "Supabase is not configured." };
 
-  const { error } = await client
-    .from("demand_offers")
-    .update({ status })
-    .eq("id", offerId);
-  if (error) return { ok: false, error: error.message };
-  return { ok: true };
+  const { data, error } = await client.rpc("accept_offer", {
+    p_offer_id: offerId,
+  });
+  if (error || !data) {
+    return { ok: false, error: error?.message ?? "Could not accept offer." };
+  }
+  const row = data as Record<string, unknown>;
+  return {
+    ok: true,
+    offer: { ...(row as unknown as DemandOfferRecord), price: Number(row.price ?? 0) },
+  };
+}
+
+export async function declineOffer(
+  offerId: string
+): Promise<{ ok: true; offer: DemandOfferRecord } | { ok: false; error: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: "Supabase is not configured." };
+
+  const { data, error } = await client.rpc("decline_offer", {
+    p_offer_id: offerId,
+  });
+  if (error || !data) {
+    return { ok: false, error: error?.message ?? "Could not decline offer." };
+  }
+  const row = data as Record<string, unknown>;
+  return {
+    ok: true,
+    offer: { ...(row as unknown as DemandOfferRecord), price: Number(row.price ?? 0) },
+  };
 }
 
 export async function deleteOffer(

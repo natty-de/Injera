@@ -1202,7 +1202,7 @@ export function SellerStudioClient() {
                             Confirm order
                           </button>
                         )}
-                        {(order.status === "pending" || order.status === "confirmed") && (
+                        {order.status === "confirmed" && (
                           <button
                             type="button"
                             onClick={() => void handleOrderUpdate(order, "ready")}
@@ -1211,7 +1211,7 @@ export function SellerStudioClient() {
                             Mark ready
                           </button>
                         )}
-                        {order.status !== "completed" && order.status !== "cancelled" && (
+                        {order.status === "ready" && (
                           <button
                             type="button"
                             onClick={() => void handleOrderUpdate(order, "completed", true)}
@@ -1220,7 +1220,7 @@ export function SellerStudioClient() {
                             Complete &amp; mark paid
                           </button>
                         )}
-                        {order.status !== "cancelled" && order.status !== "completed" && (
+                        {(order.status === "pending" || order.status === "confirmed") && (
                           <button
                             type="button"
                             onClick={() => void handleOrderUpdate(order, "cancelled")}

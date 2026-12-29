@@ -100,18 +100,12 @@ async function attachOrderItems(rows: Record<string, unknown>[]): Promise<OrderR
 }
 
 export async function placeOrderForSeller(params: {
-  buyerId: string;
-  sellerId: string;
-  region: ListingRegion;
   fulfillment: "pickup" | "delivery";
   deliveryAddress: string;
   paymentMethod: PaymentMethod;
   note: string;
   items: {
     listing_id: string;
-    title: string;
-    unit: string;
-    unit_price: number;
     quantity: number;
   }[];
 }): Promise<{ ok: true; order: OrderRecord } | { ok: false; error: string }> {
@@ -122,46 +116,29 @@ export async function placeOrderForSeller(params: {
     return { ok: false, error: "Cart group is empty." };
   }
 
-  const total = params.items.reduce(
-    (sum, item) => sum + item.unit_price * item.quantity,
-    0
-  );
+  const { data: orderId, error: rpcError } = await client.rpc("place_order", {
+    p_items: params.items.map((item) => ({
+      listing_id: item.listing_id,
+      quantity: item.quantity,
+    })),
+    p_fulfillment: params.fulfillment,
+    p_delivery_address: params.deliveryAddress.trim(),
+    p_payment_method: params.paymentMethod,
+    p_note: params.note.trim(),
+  });
 
-  const { data: orderData, error: orderError } = await client
-    .from("orders")
-    .insert({
-      buyer_id: params.buyerId,
-      seller_id: params.sellerId,
-      region: params.region,
-      fulfillment: params.fulfillment,
-      delivery_address: params.deliveryAddress.trim(),
-      payment_method: params.paymentMethod,
-      payment_status: "pending",
-      status: "pending",
-      total,
-      note: params.note.trim(),
-    })
-    .select("*")
-    .single();
-
-  if (orderError || !orderData) {
-    return { ok: false, error: orderError?.message ?? "Could not place order." };
+  if (rpcError || !orderId) {
+    return { ok: false, error: rpcError?.message ?? "Could not place order." };
   }
 
-  const orderId = String((orderData as Record<string, unknown>).id);
-  const { error: itemsError } = await client.from("order_items").insert(
-    params.items.map((item) => ({
-      order_id: orderId,
-      listing_id: item.listing_id,
-      title: item.title,
-      unit: item.unit,
-      unit_price: item.unit_price,
-      quantity: item.quantity,
-    }))
-  );
+  const { data: orderData, error: fetchError } = await client
+    .from("orders")
+    .select("*")
+    .eq("id", String(orderId))
+    .single();
 
-  if (itemsError) {
-    return { ok: false, error: itemsError.message };
+  if (fetchError || !orderData) {
+    return { ok: false, error: fetchError?.message ?? "Order placed, but could not reload details." };
   }
 
   const [order] = await attachOrderItems([orderData as Record<string, unknown>]);
@@ -204,10 +181,11 @@ export async function updateOrderStatus(
   const client = getSupabaseClient();
   if (!client) return { ok: false, error: "Supabase is not configured." };
 
-  const patch: Record<string, unknown> = { status };
-  if (paymentStatus) patch.payment_status = paymentStatus;
-
-  const { error } = await client.from("orders").update(patch).eq("id", orderId);
+  const { error } = await client.rpc("update_order_status", {
+    p_order_id: orderId,
+    p_status: status,
+    p_payment_status: paymentStatus ?? null,
+  });
   if (error) return { ok: false, error: error.message };
   return { ok: true };
 }

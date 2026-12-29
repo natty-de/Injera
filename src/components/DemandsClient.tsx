@@ -6,14 +6,14 @@ import { AppHeader } from "@/components/AppHeader";
 import { InjeraIcon } from "@/components/InjeraLogo";
 import { getSessionUser, ROLE_META, subscribeToAuthChanges, type SessionUser } from "@/lib/auth";
 import {
+  acceptOffer,
   createDemand,
   createDemandOffer,
+  declineOffer,
   deleteDemand,
   deleteOffer,
   fetchDemandOffers,
   fetchDemands,
-  updateDemandStatus,
-  updateOfferStatus,
   type DemandFormInput,
   type DemandOfferRecord,
   type DemandRecord,
@@ -177,20 +177,36 @@ export function DemandsClient() {
     offer: DemandOfferRecord,
     decision: "accepted" | "declined"
   ) {
-    const res = await updateOfferStatus(offer.id, decision);
+    setError("");
+    const res =
+      decision === "accepted"
+        ? await acceptOffer(offer.id)
+        : await declineOffer(offer.id);
     if (!res.ok) {
       setError(res.error);
       return;
     }
-    setOffers((prev) =>
-      prev.map((o) => (o.id === offer.id ? { ...o, status: decision } : o))
-    );
+
     if (decision === "accepted") {
-      await updateDemandStatus(offer.demand_id, "fulfilled");
+      setOffers((prev) =>
+        prev.map((o) => {
+          if (o.id === offer.id) return { ...o, status: "accepted" };
+          if (o.demand_id === offer.demand_id && o.status === "pending") {
+            return { ...o, status: "declined" };
+          }
+          return o;
+        })
+      );
       setDemands((prev) =>
-        prev.map((d) => (d.id === offer.demand_id ? { ...d, status: "fulfilled" } : d))
+        prev.map((d) =>
+          d.id === offer.demand_id ? { ...d, status: "fulfilled" } : d
+        )
       );
       setNotice(`Accepted offer from ${offer.seller_name}!`);
+    } else {
+      setOffers((prev) =>
+        prev.map((o) => (o.id === offer.id ? { ...o, status: "declined" } : o))
+      );
     }
   }
 

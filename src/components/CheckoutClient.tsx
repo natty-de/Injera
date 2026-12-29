@@ -101,18 +101,12 @@ export function CheckoutClient() {
 
     try {
       const result = await placeOrderForSeller({
-        buyerId: user.id,
-        sellerId: group.seller_id,
-        region: group.region,
         fulfillment: fulfillmentBySeller[group.seller_id] ?? "pickup",
         deliveryAddress: addressBySeller[group.seller_id] ?? "",
         paymentMethod: paymentBySeller[group.seller_id] ?? "bank-transfer",
         note: noteBySeller[group.seller_id] ?? "",
         items: group.entries.map((e) => ({
           listing_id: e.listing_id,
-          title: e.title,
-          unit: e.unit,
-          unit_price: e.price,
           quantity: e.quantity,
         })),
       });
