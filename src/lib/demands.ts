@@ -153,20 +153,25 @@ export async function deleteDemand(
   return { ok: true };
 }
 
-export async function fetchDemandOffers(): Promise<DemandOfferRecord[]> {
+export async function fetchDemandOffers(): Promise<
+  { ok: true; offers: DemandOfferRecord[] } | { ok: false; error: string }
+> {
   const client = getSupabaseClient();
-  if (!client) return [];
+  if (!client) return { ok: false, error: "Supabase is not configured." };
 
   const { data, error } = await client
     .from("demand_offers")
     .select("*")
     .order("created_at", { ascending: false });
 
-  if (error || !data) return [];
-  return (data as Record<string, unknown>[]).map((row) => ({
-    ...(row as unknown as DemandOfferRecord),
-    price: Number(row.price ?? 0),
-  }));
+  if (error) return { ok: false, error: error.message };
+  return {
+    ok: true,
+    offers: ((data ?? []) as Record<string, unknown>[]).map((row) => ({
+      ...(row as unknown as DemandOfferRecord),
+      price: Number(row.price ?? 0),
+    })),
+  };
 }
 
 export async function createDemandOffer(

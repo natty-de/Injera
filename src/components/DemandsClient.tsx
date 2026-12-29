@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { AppHeader } from "@/components/AppHeader";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { InjeraIcon } from "@/components/InjeraLogo";
 import { getSessionUser, ROLE_META, subscribeToAuthChanges, type SessionUser } from "@/lib/auth";
 import {
@@ -67,14 +68,17 @@ export function DemandsClient() {
   const [offerApp, setOfferApp] = useState<ListingContactApp>("WhatsApp");
   const [offerHandle, setOfferHandle] = useState("");
   const [sendingOffer, setSendingOffer] = useState(false);
+  const [confirmDeleteDemandId, setConfirmDeleteDemandId] = useState<string | null>(null);
+  const [confirmWithdrawOfferId, setConfirmWithdrawOfferId] = useState<string | null>(null);
 
   const loadBoard = useCallback(async () => {
     setLoading(true);
     setError("");
-    const [dRes, oList] = await Promise.all([fetchDemands(), fetchDemandOffers()]);
+    const [dRes, oRes] = await Promise.all([fetchDemands(), fetchDemandOffers()]);
     if (dRes.ok) setDemands(dRes.demands);
     else setError(dRes.error);
-    setOffers(oList);
+    if (oRes.ok) setOffers(oRes.offers);
+    else setError((prev) => prev || oRes.error);
     setLoading(false);
   }, []);
 
@@ -293,9 +297,16 @@ export function DemandsClient() {
               </div>
             )}
             {error && (
-              <p className="mt-5 rounded-2xl border border-accent/40 bg-accent/12 px-4 py-3 text-sm font-medium">
-                {error}
-              </p>
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/40 bg-accent/12 px-4 py-3 text-sm font-medium">
+                <span>{error}</span>
+                <button
+                  type="button"
+                  onClick={() => void loadBoard()}
+                  className="rounded-full bg-accent px-4 py-1 text-xs font-semibold text-accent-ink cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
             )}
 
             {/* Post Demand Form (Buyers & Admins) */}
@@ -603,7 +614,7 @@ export function DemandsClient() {
                                 {offer.seller_id === user.id && (
                                   <button
                                     type="button"
-                                    onClick={() => void handleWithdrawOffer(offer.id)}
+                                    onClick={() => setConfirmWithdrawOfferId(offer.id)}
                                     className="text-xs font-semibold text-foreground/60 hover:text-foreground cursor-pointer"
                                   >
                                     Withdraw
@@ -635,7 +646,7 @@ export function DemandsClient() {
                         {(isOwner || user.role === "admin") && (
                           <button
                             type="button"
-                            onClick={() => void handleDeleteDemand(demand.id)}
+                            onClick={() => setConfirmDeleteDemandId(demand.id)}
                             className="ml-auto text-xs font-semibold text-foreground/60 hover:text-foreground cursor-pointer"
                           >
                             Delete demand
@@ -707,6 +718,33 @@ export function DemandsClient() {
           </>
         )}
       </main>
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteDemandId)}
+        title="Delete this demand?"
+        message="This will remove your request and any offers attached to it."
+        confirmLabel="Delete demand"
+        destructive
+        onCancel={() => setConfirmDeleteDemandId(null)}
+        onConfirm={() => {
+          const id = confirmDeleteDemandId;
+          setConfirmDeleteDemandId(null);
+          if (id) void handleDeleteDemand(id);
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(confirmWithdrawOfferId)}
+        title="Withdraw this offer?"
+        message="The buyer will no longer see your offer on this demand."
+        confirmLabel="Withdraw offer"
+        destructive
+        onCancel={() => setConfirmWithdrawOfferId(null)}
+        onConfirm={() => {
+          const id = confirmWithdrawOfferId;
+          setConfirmWithdrawOfferId(null);
+          if (id) void handleWithdrawOffer(id);
+        }}
+      />
     </div>
   );
 }

@@ -9,7 +9,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { ListingRecord, ListingRegion } from "@/lib/listings";
+import type {
+  ListingFulfillment,
+  ListingRecord,
+  ListingRegion,
+} from "@/lib/listings";
 
 export interface CartEntry {
   listing_id: string;
@@ -21,17 +25,26 @@ export interface CartEntry {
   region: ListingRegion;
   image_url: string | null;
   category: ListingRecord["category"];
+  fulfillment: ListingFulfillment;
+  stock_qty: number;
   quantity: number;
+}
+
+export interface CartSyncResult {
+  removedTitles: string[];
+  priceChangedTitles: string[];
+  cappedTitles: string[];
 }
 
 interface CartContextValue {
   items: CartEntry[];
   itemCount: number;
   addItem: (listing: ListingRecord, quantity?: number) => void;
-  updateQty: (listingId: string, quantity: number) => void;
+  updateQty: (listingId: string, quantity: number, maxStock?: number) => void;
   removeItem: (listingId: string) => void;
   clearSeller: (sellerId: string) => void;
   clearAll: () => void;
+  syncWithListings: (listings: ListingRecord[]) => CartSyncResult;
   showToast: (message: string) => void;
 }
 
@@ -40,10 +53,25 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 function saveCart(items: CartEntry[]) {
   try {
-    localStorage.setItem(CART_KEY, JSON.stringify(items));
+    if (items.length === 0) localStorage.removeItem(CART_KEY);
+    else localStorage.setItem(CART_KEY, JSON.stringify(items));
   } catch {
     // Ignore storage errors.
   }
+}
+
+export function clearStoredCart() {
+  try {
+    localStorage.removeItem(CART_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function clampQuantityToStock(requested: number, stockQty: number): number {
+  if (!Number.isFinite(stockQty) || stockQty <= 0) return 0;
+  if (!Number.isFinite(requested) || requested <= 0) return 0;
+  return Math.min(Math.floor(requested), Math.floor(stockQty));
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
@@ -56,7 +84,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const raw = localStorage.getItem(CART_KEY);
         if (!raw) return;
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) setItems(parsed as CartEntry[]);
+        if (Array.isArray(parsed)) {
+          const normalized = parsed
+            .filter((entry) => entry && typeof entry.listing_id === "string")
+            .map((entry) => ({
+              ...entry,
+              fulfillment:
+                entry.fulfillment === "pickup" ||
+                entry.fulfillment === "delivery" ||
+                entry.fulfillment === "both"
+                  ? entry.fulfillment
+                  : "both",
+              stock_qty: Number.isFinite(Number(entry.stock_qty))
+                ? Number(entry.stock_qty)
+                : 99,
+            })) as CartEntry[];
+          setItems(normalized);
+        }
       } catch {
         // Ignore corrupt storage.
       }
@@ -64,9 +108,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, []);
 
+  // Listen for sign-out events dispatched from auth.ts so cart clears immediately.
+  useEffect(() => {
+    function handleClear() {
+      setItems([]);
+      clearStoredCart();
+    }
+    window.addEventListener("injera-cart-clear", handleClear);
+    return () => window.removeEventListener("injera-cart-clear", handleClear);
+  }, []);
+
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 2200);
+    const t = window.setTimeout(() => setToast(null), 2400);
     return () => window.clearTimeout(t);
   }, [toast]);
 
@@ -76,13 +130,33 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const addItem = useCallback(
     (listing: ListingRecord, quantity = 1) => {
+      if (listing.stock_qty <= 0) {
+        showToast(`"${listing.title}" is out of stock`);
+        return;
+      }
+
+      let hitCap = false;
       setItems((prev) => {
         const existing = prev.find((i) => i.listing_id === listing.id);
-        const maxQty = listing.stock_qty > 0 ? listing.stock_qty : 99;
+        const maxQty = listing.stock_qty;
+        const target = (existing?.quantity ?? 0) + quantity;
+        const capped = clampQuantityToStock(target, maxQty);
+        if (target > maxQty) hitCap = true;
+
         const next = existing
           ? prev.map((i) =>
               i.listing_id === listing.id
-                ? { ...i, quantity: Math.min(maxQty, i.quantity + quantity) }
+                ? {
+                    ...i,
+                    seller_name: listing.seller_name || i.seller_name,
+                    title: listing.title,
+                    unit: listing.unit,
+                    price: listing.price,
+                    image_url: listing.image_url,
+                    fulfillment: listing.fulfillment,
+                    stock_qty: listing.stock_qty,
+                    quantity: capped,
+                  }
                 : i
             )
           : [
@@ -97,27 +171,39 @@ export function CartProvider({ children }: { children: ReactNode }) {
                 region: listing.region,
                 image_url: listing.image_url,
                 category: listing.category,
-                quantity: Math.min(maxQty, quantity),
+                fulfillment: listing.fulfillment,
+                stock_qty: listing.stock_qty,
+                quantity: capped,
               },
             ];
         saveCart(next);
         return next;
       });
-      showToast(`Added "${listing.title}" to cart`);
+      showToast(
+        hitCap
+          ? `Max stock (${listing.stock_qty}) reached for "${listing.title}"`
+          : `Added "${listing.title}" to cart`
+      );
     },
     [showToast]
   );
 
-  const updateQty = useCallback((listingId: string, quantity: number) => {
-    setItems((prev) => {
-      const next =
-        quantity <= 0
-          ? prev.filter((i) => i.listing_id !== listingId)
-          : prev.map((i) => (i.listing_id === listingId ? { ...i, quantity } : i));
-      saveCart(next);
-      return next;
-    });
-  }, []);
+  const updateQty = useCallback(
+    (listingId: string, quantity: number, maxStock?: number) => {
+      setItems((prev) => {
+        const next = prev.flatMap((item) => {
+          if (item.listing_id !== listingId) return [item];
+          if (quantity <= 0) return [];
+          const cap = maxStock ?? item.stock_qty;
+          const clamped = cap > 0 ? clampQuantityToStock(quantity, cap) : quantity;
+          return clamped <= 0 ? [] : [{ ...item, quantity: clamped }];
+        });
+        saveCart(next);
+        return next;
+      });
+    },
+    []
+  );
 
   const removeItem = useCallback((listingId: string) => {
     setItems((prev) => {
@@ -140,6 +226,48 @@ export function CartProvider({ children }: { children: ReactNode }) {
     saveCart([]);
   }, []);
 
+  const syncWithListings = useCallback((listings: ListingRecord[]): CartSyncResult => {
+    const byId = new Map(listings.map((l) => [l.id, l]));
+    const removedTitles: string[] = [];
+    const priceChangedTitles: string[] = [];
+    const cappedTitles: string[] = [];
+
+    setItems((prev) => {
+      const next: CartEntry[] = [];
+      for (const entry of prev) {
+        const live = byId.get(entry.listing_id);
+        if (!live || live.status !== "active" || live.stock_qty <= 0) {
+          removedTitles.push(entry.title);
+          continue;
+        }
+        if (live.price !== entry.price) {
+          priceChangedTitles.push(live.title);
+        }
+        const cappedQty = clampQuantityToStock(entry.quantity, live.stock_qty);
+        if (cappedQty < entry.quantity) {
+          cappedTitles.push(`${live.title} (${cappedQty} left)`);
+        }
+        next.push({
+          ...entry,
+          seller_name: live.seller_name || entry.seller_name,
+          title: live.title,
+          unit: live.unit,
+          price: live.price,
+          region: live.region,
+          image_url: live.image_url,
+          category: live.category,
+          fulfillment: live.fulfillment,
+          stock_qty: live.stock_qty,
+          quantity: cappedQty,
+        });
+      }
+      saveCart(next);
+      return next;
+    });
+
+    return { removedTitles, priceChangedTitles, cappedTitles };
+  }, []);
+
   const itemCount = useMemo(
     () => items.reduce((sum, i) => sum + i.quantity, 0),
     [items]
@@ -154,9 +282,20 @@ export function CartProvider({ children }: { children: ReactNode }) {
       removeItem,
       clearSeller,
       clearAll,
+      syncWithListings,
       showToast,
     }),
-    [items, itemCount, addItem, updateQty, removeItem, clearSeller, clearAll, showToast]
+    [
+      items,
+      itemCount,
+      addItem,
+      updateQty,
+      removeItem,
+      clearSeller,
+      clearAll,
+      syncWithListings,
+      showToast,
+    ]
   );
 
   return (

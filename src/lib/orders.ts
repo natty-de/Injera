@@ -145,9 +145,11 @@ export async function placeOrderForSeller(params: {
   return { ok: true, order };
 }
 
-export async function fetchBuyerOrders(buyerId: string): Promise<OrderRecord[]> {
+export async function fetchBuyerOrders(
+  buyerId: string
+): Promise<{ ok: true; orders: OrderRecord[] } | { ok: false; error: string }> {
   const client = getSupabaseClient();
-  if (!client) return [];
+  if (!client) return { ok: false, error: "Supabase is not configured." };
 
   const { data, error } = await client
     .from("orders")
@@ -155,13 +157,18 @@ export async function fetchBuyerOrders(buyerId: string): Promise<OrderRecord[]> 
     .eq("buyer_id", buyerId)
     .order("created_at", { ascending: false });
 
-  if (error || !data) return [];
-  return attachOrderItems(data as Record<string, unknown>[]);
+  if (error) return { ok: false, error: error.message };
+  return {
+    ok: true,
+    orders: await attachOrderItems((data ?? []) as Record<string, unknown>[]),
+  };
 }
 
-export async function fetchSellerOrders(sellerId: string): Promise<OrderRecord[]> {
+export async function fetchSellerOrders(
+  sellerId: string
+): Promise<{ ok: true; orders: OrderRecord[] } | { ok: false; error: string }> {
   const client = getSupabaseClient();
-  if (!client) return [];
+  if (!client) return { ok: false, error: "Supabase is not configured." };
 
   const { data, error } = await client
     .from("orders")
@@ -169,8 +176,11 @@ export async function fetchSellerOrders(sellerId: string): Promise<OrderRecord[]
     .eq("seller_id", sellerId)
     .order("created_at", { ascending: false });
 
-  if (error || !data) return [];
-  return attachOrderItems(data as Record<string, unknown>[]);
+  if (error) return { ok: false, error: error.message };
+  return {
+    ok: true,
+    orders: await attachOrderItems((data ?? []) as Record<string, unknown>[]),
+  };
 }
 
 export async function updateOrderStatus(

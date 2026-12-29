@@ -69,6 +69,7 @@ import { isValidEmail, ROLE_META, validateSignupInput } from "../src/lib/auth.ts
 import {
   formatFulfillmentLabel,
   formatListingPrice,
+  getAllowedHandoverOptions,
   getCategoryLabel,
   validateListingInput,
 } from "../src/lib/listings.ts";
@@ -211,6 +212,14 @@ describe("listing helpers & validation", () => {
     assert.equal(formatFulfillmentLabel("pickup"), "Pickup only");
     assert.equal(formatFulfillmentLabel("delivery"), "Delivery only");
     assert.equal(formatFulfillmentLabel("both"), "Pickup & Delivery");
+  });
+
+  it("computes allowed handover option intersection for a seller cart", () => {
+    assert.deepEqual(getAllowedHandoverOptions(["both", "both"]), ["pickup", "delivery"]);
+    assert.deepEqual(getAllowedHandoverOptions(["pickup", "both"]), ["pickup"]);
+    assert.deepEqual(getAllowedHandoverOptions(["delivery", "both"]), ["delivery"]);
+    assert.deepEqual(getAllowedHandoverOptions(["pickup", "delivery"]), []);
+    assert.deepEqual(getAllowedHandoverOptions([]), ["pickup", "delivery"]);
   });
 
   it("validates required listing fields strictly", () => {

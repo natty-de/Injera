@@ -144,6 +144,22 @@ export function formatFulfillmentLabel(mode: ListingFulfillment): string {
   return "Pickup & Delivery";
 }
 
+/**
+ * Returns the handover options supported by EVERY item in a seller's cart group.
+ * Empty array means the group contains incompatible items (e.g. pickup-only + delivery-only).
+ */
+export function getAllowedHandoverOptions(
+  modes: ListingFulfillment[]
+): ("pickup" | "delivery")[] {
+  if (modes.length === 0) return ["pickup", "delivery"];
+  const canPickup = modes.every((m) => m === "pickup" || m === "both");
+  const canDelivery = modes.every((m) => m === "delivery" || m === "both");
+  const options: ("pickup" | "delivery")[] = [];
+  if (canPickup) options.push("pickup");
+  if (canDelivery) options.push("delivery");
+  return options;
+}
+
 export function validateListingInput(input: ListingFormInput): string | null {
   if (input.title.trim().length < 2) {
     return "Please enter an item title (at least 2 characters).";
@@ -225,9 +241,11 @@ export async function uploadListingImage(
   return { ok: true, url: data.publicUrl };
 }
 
-export async function fetchActiveListings(): Promise<ListingRecord[]> {
+export async function fetchActiveListings(): Promise<
+  { ok: true; listings: ListingRecord[] } | { ok: false; error: string }
+> {
   const client = getSupabaseClient();
-  if (!client) return [];
+  if (!client) return { ok: false, error: "Supabase is not configured." };
 
   const { data, error } = await client
     .from("listings")
@@ -235,8 +253,30 @@ export async function fetchActiveListings(): Promise<ListingRecord[]> {
     .eq("status", "active")
     .order("created_at", { ascending: false });
 
-  if (error || !data) return [];
-  return (data as Record<string, unknown>[]).map(normalizeRow);
+  if (error) return { ok: false, error: error.message };
+  return {
+    ok: true,
+    listings: ((data ?? []) as Record<string, unknown>[]).map(normalizeRow),
+  };
+}
+
+export async function fetchListingById(
+  id: string
+): Promise<{ ok: true; listing: ListingRecord | null } | { ok: false; error: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: "Supabase is not configured." };
+
+  const { data, error } = await client
+    .from("listings")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) return { ok: false, error: error.message };
+  return {
+    ok: true,
+    listing: data ? normalizeRow(data as Record<string, unknown>) : null,
+  };
 }
 
 export async function fetchMyListings(

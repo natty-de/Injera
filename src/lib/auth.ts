@@ -286,6 +286,14 @@ export async function signInWithGoogle(): Promise<
 }
 
 export async function signOut(): Promise<void> {
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.removeItem("injera-cart-v1");
+    } catch {
+      // Ignore storage errors.
+    }
+    window.dispatchEvent(new Event("injera-cart-clear"));
+  }
   const client = getSupabaseClient();
   if (!client) return;
   await client.auth.signOut();

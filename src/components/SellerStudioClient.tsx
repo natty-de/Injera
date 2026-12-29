@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AppHeader } from "@/components/AppHeader";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { InjeraIcon } from "@/components/InjeraLogo";
 import { getSessionUser, ROLE_META, subscribeToAuthChanges, type SessionUser } from "@/lib/auth";
 import {
@@ -99,13 +100,14 @@ export function SellerStudioClient() {
   const [savingShop, setSavingShop] = useState(false);
   const [formError, setFormError] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmCancelOrder, setConfirmCancelOrder] = useState<OrderRecord | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadAll = useCallback(async (sessionUser: SessionUser) => {
     setLoadingData(true);
     setErrorBanner("");
-    const [listingRes, shopRes, sellerOrders] = await Promise.all([
+    const [listingRes, shopRes, sellerOrdersRes] = await Promise.all([
       fetchMyListings(sessionUser.id),
       fetchMyShop(sessionUser.id),
       fetchSellerOrders(sessionUser.id),
@@ -114,7 +116,8 @@ export function SellerStudioClient() {
     if (listingRes.ok) setListings(listingRes.listings);
     else setErrorBanner(listingRes.error);
 
-    setOrders(sellerOrders);
+    if (sellerOrdersRes.ok) setOrders(sellerOrdersRes.orders);
+    else setErrorBanner((prev) => prev || sellerOrdersRes.error);
 
     if (shopRes) {
       setHasShop(true);
@@ -550,9 +553,18 @@ export function SellerStudioClient() {
               </div>
             )}
             {errorBanner && (
-              <p className="mt-5 rounded-2xl border border-accent/40 bg-accent/12 px-4 py-3 text-sm font-medium">
-                {errorBanner}
-              </p>
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/40 bg-accent/12 px-4 py-3 text-sm font-medium">
+                <span>{errorBanner}</span>
+                {user && (
+                  <button
+                    type="button"
+                    onClick={() => void loadAll(user)}
+                    className="rounded-full bg-accent px-4 py-1 text-xs font-semibold text-accent-ink cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                )}
+              </div>
             )}
 
             {/* INVENTORY TAB */}
@@ -1223,7 +1235,7 @@ export function SellerStudioClient() {
                         {(order.status === "pending" || order.status === "confirmed") && (
                           <button
                             type="button"
-                            onClick={() => void handleOrderUpdate(order, "cancelled")}
+                            onClick={() => setConfirmCancelOrder(order)}
                             className="rounded-full px-3 py-1.5 text-xs font-semibold text-foreground/60 hover:text-foreground cursor-pointer"
                           >
                             Cancel
@@ -1415,6 +1427,25 @@ export function SellerStudioClient() {
           </>
         )}
       </main>
+
+      <ConfirmDialog
+        open={Boolean(confirmCancelOrder)}
+        title="Cancel this order?"
+        message={
+          confirmCancelOrder
+            ? `This will cancel the order from ${confirmCancelOrder.buyer_name} and return its reserved stock to your shop.`
+            : ""
+        }
+        confirmLabel="Cancel order"
+        cancelLabel="Keep order"
+        destructive
+        onCancel={() => setConfirmCancelOrder(null)}
+        onConfirm={() => {
+          const target = confirmCancelOrder;
+          setConfirmCancelOrder(null);
+          if (target) void handleOrderUpdate(target, "cancelled");
+        }}
+      />
     </div>
   );
 }

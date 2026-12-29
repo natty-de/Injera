@@ -74,15 +74,30 @@ const TRUST_HIGHLIGHTS = [
 export function StandardHome() {
   const [listings, setListings] = useState<ListingRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [region, setRegion] = useState<Region>("ALL");
   const [category, setCategory] = useState<Category>("ALL");
   const [query, setQuery] = useState("");
 
+  const loadListings = async () => {
+    setLoading(true);
+    setLoadError("");
+    const res = await fetchActiveListings();
+    if (!res.ok) {
+      setLoadError(res.error);
+      setLoading(false);
+      return;
+    }
+    setListings(res.listings);
+    setLoading(false);
+  };
+
   useEffect(() => {
     let active = true;
-    void fetchActiveListings().then((rows) => {
+    void fetchActiveListings().then((res) => {
       if (!active) return;
-      setListings(rows);
+      if (!res.ok) setLoadError(res.error);
+      else setListings(res.listings);
       setLoading(false);
     });
     return () => {
@@ -420,6 +435,18 @@ export function StandardHome() {
                   </div>
                 </article>
               ))}
+            </div>
+          ) : loadError ? (
+            <div className="mt-6 rounded-[2rem] border border-accent/40 bg-accent/10 px-6 py-12 text-center">
+              <h3 className="text-xl font-bold tracking-tight">Couldn&apos;t load live listings</h3>
+              <p className="mx-auto mt-2 max-w-lg text-sm text-foreground/72">{loadError}</p>
+              <button
+                type="button"
+                onClick={() => void loadListings()}
+                className="mt-5 rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-accent-ink cursor-pointer"
+              >
+                Retry
+              </button>
             </div>
           ) : (
             <div className="mt-6 rounded-[2rem] border border-dashed border-foreground/22 bg-surface px-6 py-14 text-center sm:px-12 sm:py-16">

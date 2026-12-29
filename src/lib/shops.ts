@@ -20,17 +20,35 @@ export interface ShopRecord {
 
 export type ShopFormInput = Omit<ShopRecord, "owner_id" | "created_at" | "updated_at">;
 
-export async function fetchAllShops(): Promise<ShopRecord[]> {
+export async function fetchAllShops(): Promise<
+  { ok: true; shops: ShopRecord[] } | { ok: false; error: string }
+> {
   const client = getSupabaseClient();
-  if (!client) return [];
+  if (!client) return { ok: false, error: "Supabase is not configured." };
 
   const { data, error } = await client
     .from("shops")
     .select("*")
     .order("shop_name", { ascending: true });
 
-  if (error || !data) return [];
-  return data as ShopRecord[];
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, shops: (data ?? []) as ShopRecord[] };
+}
+
+export async function fetchShopByOwnerId(
+  ownerId: string
+): Promise<{ ok: true; shop: ShopRecord | null } | { ok: false; error: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: "Supabase is not configured." };
+
+  const { data, error } = await client
+    .from("shops")
+    .select("*")
+    .eq("owner_id", ownerId)
+    .maybeSingle();
+
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, shop: data ? (data as ShopRecord) : null };
 }
 
 export async function fetchMyShop(ownerId: string): Promise<ShopRecord | null> {

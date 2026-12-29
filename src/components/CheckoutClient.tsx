@@ -3,15 +3,23 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { InjeraIcon } from "@/components/InjeraLogo";
 import { getSessionUser, subscribeToAuthChanges, type SessionUser } from "@/lib/auth";
 import { useCart, type CartEntry } from "@/lib/cart";
-import { formatListingPrice, getCategoryFallbackImage, type ListingRegion } from "@/lib/listings";
+import {
+  fetchActiveListings,
+  formatListingPrice,
+  getAllowedHandoverOptions,
+  getCategoryFallbackImage,
+  type ListingRegion,
+} from "@/lib/listings";
 import {
   fetchBuyerOrders,
   ORDER_STATUS_META,
   PAYMENT_METHOD_META,
   placeOrderForSeller,
+  updateOrderStatus,
   type OrderRecord,
   type PaymentMethod,
 } from "@/lib/orders";
@@ -22,16 +30,20 @@ interface SellerCartGroup {
   region: ListingRegion;
   entries: CartEntry[];
   subtotal: number;
+  allowedHandover: ("pickup" | "delivery")[];
 }
 
 export function CheckoutClient() {
-  const { items, updateQty, removeItem, clearSeller, showToast } = useCart();
+  const { items, updateQty, removeItem, clearSeller, syncWithListings, showToast } =
+    useCart();
 
   const [user, setUser] = useState<SessionUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [ordersError, setOrdersError] = useState("");
   const [tab, setTab] = useState<"cart" | "orders">("cart");
 
+  const [syncMessages, setSyncMessages] = useState<string[]>([]);
   const [fulfillmentBySeller, setFulfillmentBySeller] = useState<
     Record<string, "pickup" | "delivery">
   >({});
@@ -39,13 +51,42 @@ export function CheckoutClient() {
   const [paymentBySeller, setPaymentBySeller] = useState<Record<string, PaymentMethod>>({});
   const [noteBySeller, setNoteBySeller] = useState<Record<string, string>>({});
   const [placingSeller, setPlacingSeller] = useState<string | null>(null);
+  const [cancelOrderTarget, setCancelOrderTarget] = useState<OrderRecord | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   const loadOrders = useCallback(async (buyerId: string) => {
-    const list = await fetchBuyerOrders(buyerId);
-    setOrders(list);
+    setOrdersError("");
+    const res = await fetchBuyerOrders(buyerId);
+    if (!res.ok) {
+      setOrdersError(res.error);
+      return;
+    }
+    setOrders(res.orders);
   }, []);
+
+  // Refresh live prices, stock, fulfillment, and availability on opening checkout.
+  useEffect(() => {
+    let active = true;
+    void fetchActiveListings().then((res) => {
+      if (!active || !res.ok) return;
+      const sync = syncWithListings(res.listings);
+      const msgs: string[] = [];
+      if (sync.removedTitles.length > 0) {
+        msgs.push(`Removed unavailable items: ${sync.removedTitles.join(", ")}.`);
+      }
+      if (sync.priceChangedTitles.length > 0) {
+        msgs.push(`Updated prices for: ${sync.priceChangedTitles.join(", ")}.`);
+      }
+      if (sync.cappedTitles.length > 0) {
+        msgs.push(`Adjusted quantity to available stock: ${sync.cappedTitles.join(", ")}.`);
+      }
+      if (msgs.length > 0) setSyncMessages(msgs);
+    });
+    return () => {
+      active = false;
+    };
+  }, [syncWithListings]);
 
   useEffect(() => {
     let active = true;
@@ -81,13 +122,17 @@ export function CheckoutClient() {
           region: entry.region,
           entries: [],
           subtotal: 0,
+          allowedHandover: [],
         };
         map.set(entry.seller_id, g);
       }
       g.entries.push(entry);
       g.subtotal += entry.price * entry.quantity;
     }
-    return Array.from(map.values());
+    return Array.from(map.values()).map((g) => ({
+      ...g,
+      allowedHandover: getAllowedHandoverOptions(g.entries.map((e) => e.fulfillment)),
+    }));
   }, [items]);
 
   async function handleCheckoutSeller(group: SellerCartGroup) {
@@ -95,14 +140,33 @@ export function CheckoutClient() {
       setError("Please sign in to place an order.");
       return;
     }
+    if (group.allowedHandover.length === 0) {
+      setError(
+        "These items have incompatible handover rules (pickup-only + delivery-only). Remove one to place the order."
+      );
+      return;
+    }
+
+    const chosen =
+      fulfillmentBySeller[group.seller_id] &&
+      group.allowedHandover.includes(fulfillmentBySeller[group.seller_id])
+        ? fulfillmentBySeller[group.seller_id]
+        : group.allowedHandover[0];
+    const address = (addressBySeller[group.seller_id] ?? "").trim();
+
+    if (chosen === "delivery" && address.length === 0) {
+      setError(`Please enter a delivery address for ${group.seller_name}.`);
+      return;
+    }
+
     setError("");
     setNotice("");
     setPlacingSeller(group.seller_id);
 
     try {
       const result = await placeOrderForSeller({
-        fulfillment: fulfillmentBySeller[group.seller_id] ?? "pickup",
-        deliveryAddress: addressBySeller[group.seller_id] ?? "",
+        fulfillment: chosen,
+        deliveryAddress: address,
         paymentMethod: paymentBySeller[group.seller_id] ?? "bank-transfer",
         note: noteBySeller[group.seller_id] ?? "",
         items: group.entries.map((e) => ({
@@ -124,6 +188,22 @@ export function CheckoutClient() {
     } finally {
       setPlacingSeller(null);
     }
+  }
+
+  async function confirmCancelOrder() {
+    if (!cancelOrderTarget) return;
+    const target = cancelOrderTarget;
+    setCancelOrderTarget(null);
+    setError("");
+    const res = await updateOrderStatus(target.id, "cancelled");
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setOrders((prev) =>
+      prev.map((o) => (o.id === target.id ? { ...o, status: "cancelled" } : o))
+    );
+    setNotice(`Order with ${target.seller_name} cancelled and stock restored.`);
   }
 
   return (
@@ -167,6 +247,16 @@ export function CheckoutClient() {
           </button>
         </div>
 
+        {syncMessages.length > 0 && (
+          <div className="mt-5 rounded-2xl border border-accent/40 bg-accent/12 px-4 py-3 text-sm">
+            <p className="font-semibold">Cart refreshed from live stock:</p>
+            <ul className="mt-1 list-disc pl-5 text-xs text-foreground/80 space-y-0.5">
+              {syncMessages.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {notice && (
           <p className="mt-5 rounded-2xl border border-accent/40 bg-accent/12 px-4 py-3 text-sm font-semibold">
             {notice}
@@ -182,24 +272,30 @@ export function CheckoutClient() {
           groups.length === 0 ? (
             <div className="mt-8 rounded-[2rem] border border-dashed border-foreground/22 bg-surface px-6 py-16 text-center">
               <div className="mx-auto inline-flex items-center justify-center">
-                <InjeraIcon className="h-12 w-12" />
+                <InjeraIcon className="h-14 w-14" />
               </div>
               <h2 className="mt-4 text-xl font-bold">Your cart is empty</h2>
               <p className="mt-2 text-sm text-foreground/70">
-                Add items from any seller&apos;s shop to check out.
+                Browse the Shop to add fresh injera, spices, and traditional goods.
               </p>
               <Link
                 href="/shop"
                 className="mt-6 inline-flex rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-accent-ink hover:opacity-90"
               >
-                Browse Shop
+                Go to Shop
               </Link>
             </div>
           ) : (
             <div className="mt-6 space-y-6">
               {groups.map((group) => {
-                const fulfillment = fulfillmentBySeller[group.seller_id] ?? "pickup";
+                const rawChoice = fulfillmentBySeller[group.seller_id];
+                const fulfillment =
+                  rawChoice && group.allowedHandover.includes(rawChoice)
+                    ? rawChoice
+                    : group.allowedHandover[0] ?? "pickup";
                 const paymentMethod = paymentBySeller[group.seller_id] ?? "bank-transfer";
+                const incompatible = group.allowedHandover.length === 0;
+
                 return (
                   <section
                     key={group.seller_id}
@@ -213,60 +309,73 @@ export function CheckoutClient() {
                     </div>
 
                     <ul className="divide-y divide-foreground/10">
-                      {group.entries.map((entry) => (
-                        <li
-                          key={entry.listing_id}
-                          className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={entry.image_url || getCategoryFallbackImage(entry.category)}
-                              alt={entry.title}
-                              className="h-16 w-20 shrink-0 rounded-xl object-cover"
-                            />
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-bold">{entry.title}</p>
-                              <p className="text-xs text-foreground/65">
-                                {formatListingPrice(entry.price, entry.region)} · {entry.unit}
-                              </p>
+                      {group.entries.map((entry) => {
+                        const atMax = entry.stock_qty > 0 && entry.quantity >= entry.stock_qty;
+                        return (
+                          <li
+                            key={entry.listing_id}
+                            className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={entry.image_url || getCategoryFallbackImage(entry.category)}
+                                alt={entry.title}
+                                className="h-16 w-20 shrink-0 rounded-xl object-cover"
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-bold">{entry.title}</p>
+                                <p className="text-xs text-foreground/65">
+                                  {formatListingPrice(entry.price, entry.region)} · {entry.unit} ·{" "}
+                                  {entry.stock_qty} in stock
+                                </p>
+                              </div>
                             </div>
-                          </div>
 
-                          <div className="flex items-center gap-3 sm:justify-end">
-                            <div className="inline-flex items-center gap-2 rounded-full border border-foreground/15 bg-background px-2 py-0.5 text-xs">
-                              <button
-                                type="button"
-                                onClick={() => updateQty(entry.listing_id, entry.quantity - 1)}
-                                className="h-6 w-6 rounded-full font-bold hover:bg-surface cursor-pointer"
-                              >
-                                −
-                              </button>
-                              <span className="min-w-4 text-center font-semibold">
-                                {entry.quantity}
+                            <div className="flex items-center gap-3 sm:justify-end">
+                              <div className="inline-flex items-center gap-2 rounded-full border border-foreground/15 bg-background px-2 py-0.5 text-xs">
+                                <button
+                                  type="button"
+                                  onClick={() => updateQty(entry.listing_id, entry.quantity - 1)}
+                                  className="h-6 w-6 rounded-full font-bold hover:bg-surface cursor-pointer"
+                                >
+                                  −
+                                </button>
+                                <span className="min-w-4 text-center font-semibold">
+                                  {entry.quantity}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={atMax}
+                                  onClick={() =>
+                                    updateQty(entry.listing_id, entry.quantity + 1, entry.stock_qty)
+                                  }
+                                  className="h-6 w-6 rounded-full font-bold hover:bg-surface disabled:opacity-35 cursor-pointer"
+                                >
+                                  +
+                                </button>
+                              </div>
+                              <span className="min-w-20 text-right text-sm font-bold">
+                                {formatListingPrice(entry.price * entry.quantity, entry.region)}
                               </span>
                               <button
                                 type="button"
-                                onClick={() => updateQty(entry.listing_id, entry.quantity + 1)}
-                                className="h-6 w-6 rounded-full font-bold hover:bg-surface cursor-pointer"
+                                onClick={() => removeItem(entry.listing_id)}
+                                className="text-xs text-foreground/60 hover:text-foreground cursor-pointer"
                               >
-                                +
+                                ✕
                               </button>
                             </div>
-                            <span className="min-w-20 text-right text-sm font-bold">
-                              {formatListingPrice(entry.price * entry.quantity, entry.region)}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => removeItem(entry.listing_id)}
-                              className="text-xs text-foreground/60 hover:text-foreground cursor-pointer"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        </li>
-                      ))}
+                          </li>
+                        );
+                      })}
                     </ul>
+
+                    {incompatible && (
+                      <p className="mt-4 rounded-2xl border border-accent/40 bg-accent/12 px-4 py-3 text-xs font-semibold">
+                        This seller&apos;s items have incompatible handover options (one is pickup-only, another is delivery-only). Remove one item to continue.
+                      </p>
+                    )}
 
                     {/* Fulfillment & Payment */}
                     <div className="mt-4 grid gap-4 border-t border-foreground/12 pt-4 sm:grid-cols-2">
@@ -274,8 +383,8 @@ export function CheckoutClient() {
                         <p className="text-xs font-semibold uppercase tracking-wider text-foreground/65">
                           Handover
                         </p>
-                        <div className="mt-2 grid grid-cols-2 gap-2">
-                          {(["pickup", "delivery"] as const).map((m) => (
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {group.allowedHandover.map((m) => (
                             <button
                               key={m}
                               type="button"
@@ -285,7 +394,7 @@ export function CheckoutClient() {
                                   [group.seller_id]: m,
                                 }))
                               }
-                              className={`rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer ${
+                              className={`flex-1 rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer ${
                                 fulfillment === m
                                   ? "border-accent bg-accent text-accent-ink"
                                   : "border-foreground/15 bg-background"
@@ -326,6 +435,7 @@ export function CheckoutClient() {
                     <div className="mt-4 grid gap-3 sm:grid-cols-2">
                       <input
                         type="text"
+                        required={fulfillment === "delivery"}
                         value={addressBySeller[group.seller_id] ?? ""}
                         onChange={(e) =>
                           setAddressBySeller((p) => ({
@@ -335,8 +445,8 @@ export function CheckoutClient() {
                         }
                         placeholder={
                           fulfillment === "pickup"
-                            ? "Preferred pickup time / station"
-                            : "Delivery address & postcode"
+                            ? "Preferred pickup time / station (optional)"
+                            : "Delivery address & postcode (required)"
                         }
                         className="rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
                       />
@@ -372,9 +482,9 @@ export function CheckoutClient() {
                       ) : (
                         <button
                           type="button"
-                          disabled={placingSeller === group.seller_id}
+                          disabled={incompatible || placingSeller === group.seller_id}
                           onClick={() => void handleCheckoutSeller(group)}
-                          className="rounded-full bg-accent px-6 py-3 text-sm font-semibold text-accent-ink hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                          className="rounded-full bg-accent px-6 py-3 text-sm font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50 cursor-pointer"
                         >
                           {placingSeller === group.seller_id
                             ? "Placing order..."
@@ -396,6 +506,18 @@ export function CheckoutClient() {
             >
               Sign in
             </Link>
+          </div>
+        ) : ordersError ? (
+          <div className="mt-8 rounded-3xl border border-accent/40 bg-accent/10 p-10 text-center">
+            <p className="text-sm font-semibold">Couldn&apos;t load your orders</p>
+            <p className="mt-1 text-xs text-foreground/75">{ordersError}</p>
+            <button
+              type="button"
+              onClick={() => void loadOrders(user.id)}
+              className="mt-4 rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-accent-ink cursor-pointer"
+            >
+              Retry
+            </button>
           </div>
         ) : orders.length === 0 ? (
           <div className="mt-8 rounded-[2rem] border border-dashed border-foreground/22 bg-surface p-14 text-center">
@@ -445,11 +567,37 @@ export function CheckoutClient() {
                     </li>
                   ))}
                 </ul>
+                {order.status === "pending" && (
+                  <div className="mt-4 flex justify-end border-t border-foreground/10 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => setCancelOrderTarget(order)}
+                      className="rounded-full border border-foreground/20 px-4 py-1.5 text-xs font-semibold text-foreground/75 hover:border-accent hover:text-foreground cursor-pointer"
+                    >
+                      Cancel order
+                    </button>
+                  </div>
+                )}
               </article>
             ))}
           </div>
         )}
       </main>
+
+      <ConfirmDialog
+        open={Boolean(cancelOrderTarget)}
+        title="Cancel this order?"
+        message={
+          cancelOrderTarget
+            ? `Your pending order with ${cancelOrderTarget.seller_name} will be cancelled and its reserved stock will return to the shop.`
+            : ""
+        }
+        confirmLabel="Cancel order"
+        cancelLabel="Keep order"
+        destructive
+        onCancel={() => setCancelOrderTarget(null)}
+        onConfirm={() => void confirmCancelOrder()}
+      />
     </div>
   );
 }
