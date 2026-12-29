@@ -382,7 +382,10 @@ export function StandardHome() {
                   key={item.id}
                   className="group flex flex-col overflow-hidden rounded-3xl border border-foreground/12 bg-surface transition-all duration-300 hover:-translate-y-1 hover:border-accent/50 hover:shadow-xl"
                 >
-                  <div className="relative aspect-[4/3] overflow-hidden bg-background">
+                  <Link
+                    href={`/product?id=${encodeURIComponent(item.id)}`}
+                    className="relative block aspect-[4/3] overflow-hidden bg-background"
+                  >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={item.image_url || getCategoryFallbackImage(item.category)}
@@ -400,15 +403,18 @@ export function StandardHome() {
                     <span className="absolute bottom-4 left-4 rounded-full bg-[#14100E]/75 px-3 py-1 text-[11px] font-medium text-[#F5EFE6] backdrop-blur-xs">
                       {item.schedule || formatFulfillmentLabel(item.fulfillment)}
                     </span>
-                  </div>
+                  </Link>
 
                   <div className="flex flex-1 flex-col p-5">
                     <p className="text-xs font-semibold uppercase tracking-[0.1em] text-accent">
                       {getCategoryLabel(item.category)}
                     </p>
-                    <h3 className="mt-1.5 text-lg font-bold tracking-tight">
+                    <Link
+                      href={`/product?id=${encodeURIComponent(item.id)}`}
+                      className="mt-1.5 text-lg font-bold tracking-tight hover:text-accent"
+                    >
                       {item.title}
-                    </h3>
+                    </Link>
                     {item.description && (
                       <p className="mt-2 flex-1 text-sm leading-relaxed text-foreground/72 line-clamp-2">
                         {item.description}
@@ -423,9 +429,12 @@ export function StandardHome() {
                         <p className="mt-1 text-xs text-foreground/60">{item.unit}</p>
                       </div>
                       <div className="text-right">
-                        <p className="text-xs font-semibold text-foreground/80">
+                        <Link
+                          href={`/store?id=${encodeURIComponent(item.seller_id)}`}
+                          className="text-xs font-semibold text-foreground/80 underline-offset-2 hover:text-accent hover:underline"
+                        >
                           {item.seller_name || "Community Seller"}
-                        </p>
+                        </Link>
                         <p className="text-[11px] text-foreground/55">
                           {item.contact_app}
                           {item.contact_handle ? ` · ${item.contact_handle}` : ""}

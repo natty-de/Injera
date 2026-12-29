@@ -170,7 +170,11 @@ async function main() {
       pageErrors.push(p.exceptionDetails?.text ?? "Unknown exception");
     });
     cdp.on("Network.responseReceived", (p) => {
-      if (p.response.status >= 400 && !p.response.url.includes("favicon")) {
+      if (
+        p.response.status >= 400 &&
+        !p.response.url.includes("favicon") &&
+        !p.response.url.includes("definitely-missing-page")
+      ) {
         failedRequests.push(`${p.response.status} ${p.response.url}`);
       }
     });
@@ -385,6 +389,46 @@ async function main() {
       "/demands shows auth gate when signed out"
     );
     console.log("OK E2E 7: /demands auth gate renders cleanly");
+
+    // ---------------------------------------------------------
+    // 6. Phase 3 routes: forgot-password, reset-password, account, product, store, 404
+    // ---------------------------------------------------------
+    await cdp.send("Page.navigate", { url: `${BASE_URL}/forgot-password` });
+    await cdp.waitFor(
+      `document.body.innerText.includes('Reset your password')`,
+      "/forgot-password renders"
+    );
+
+    await cdp.send("Page.navigate", { url: `${BASE_URL}/reset-password` });
+    await cdp.waitFor(
+      `document.body.innerText.includes('Choose a new password')`,
+      "/reset-password renders"
+    );
+
+    await cdp.send("Page.navigate", { url: `${BASE_URL}/account` });
+    await cdp.waitFor(
+      `document.body.innerText.includes('Sign in to manage your account')`,
+      "/account shows auth gate when signed out"
+    );
+
+    await cdp.send("Page.navigate", { url: `${BASE_URL}/product` });
+    await cdp.waitFor(
+      `document.body.innerText.includes('Item not found')`,
+      "/product handles missing id cleanly"
+    );
+
+    await cdp.send("Page.navigate", { url: `${BASE_URL}/store` });
+    await cdp.waitFor(
+      `document.body.innerText.includes('Shop not found')`,
+      "/store handles missing id cleanly"
+    );
+
+    await cdp.send("Page.navigate", { url: `${BASE_URL}/definitely-missing-page` });
+    await cdp.waitFor(
+      `document.body.innerText.includes("That plate isn't on the table")`,
+      "custom friendly 404 renders"
+    );
+    console.log("OK E2E 8: Phase 3 basics (/forgot-password, /reset-password, /account, /product, /store, 404)");
 
     assert.deepEqual(pageErrors, [], `Uncaught page errors: ${pageErrors.join("; ")}`);
     assert.deepEqual(failedRequests, [], `Failed network requests: ${failedRequests.join("; ")}`);

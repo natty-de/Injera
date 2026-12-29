@@ -298,3 +298,142 @@ export async function signOut(): Promise<void> {
   if (!client) return;
   await client.auth.signOut();
 }
+
+export async function requestPasswordReset(
+  emailInput: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const email = emailInput.trim().toLowerCase();
+  if (!isValidEmail(email)) {
+    return { ok: false, error: "Please enter a valid email address." };
+  }
+
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: "Supabase is not configured." };
+
+  const redirectTo =
+    typeof window === "undefined"
+      ? "/reset-password"
+      : `${window.location.origin}${assetPath("/reset-password")}`;
+
+  const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+export async function updatePassword(
+  newPassword: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (newPassword.length < 8) {
+    return { ok: false, error: "Password must be at least 8 characters." };
+  }
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: "Supabase is not configured." };
+
+  const { error } = await client.auth.updateUser({ password: newPassword });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+export interface ProfileDetails {
+  full_name: string;
+  role: UserRole;
+  city: string;
+  region: "UK" | "KR";
+  contact_app: "WhatsApp" | "Telegram" | "KakaoTalk";
+  contact_handle: string;
+  hasExtendedColumns: boolean;
+}
+
+export async function fetchProfileDetails(
+  userId: string
+): Promise<{ ok: true; profile: ProfileDetails } | { ok: false; error: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: "Supabase is not configured." };
+
+  const extended = await client
+    .from("profiles")
+    .select("full_name, role, city, region, contact_app, contact_handle")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (!extended.error && extended.data) {
+    const d = extended.data as Record<string, unknown>;
+    return {
+      ok: true,
+      profile: {
+        full_name: String(d.full_name ?? ""),
+        role: normalizeRole(d.role),
+        city: String(d.city ?? ""),
+        region: d.region === "KR" ? "KR" : "UK",
+        contact_app:
+          d.contact_app === "Telegram" || d.contact_app === "KakaoTalk"
+            ? d.contact_app
+            : "WhatsApp",
+        contact_handle: String(d.contact_handle ?? ""),
+        hasExtendedColumns: true,
+      },
+    };
+  }
+
+  // Graceful fallback before Phase 3 profile columns migration is applied live.
+  const basic = await client
+    .from("profiles")
+    .select("full_name, role")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (basic.error || !basic.data) {
+    return {
+      ok: false,
+      error: basic.error?.message ?? extended.error?.message ?? "Could not load profile.",
+    };
+  }
+
+  return {
+    ok: true,
+    profile: {
+      full_name: String(basic.data.full_name ?? ""),
+      role: normalizeRole(basic.data.role),
+      city: "",
+      region: "UK",
+      contact_app: "WhatsApp",
+      contact_handle: "",
+      hasExtendedColumns: false,
+    },
+  };
+}
+
+export async function updateProfileDetails(
+  userId: string,
+  input: {
+    full_name: string;
+    city?: string;
+    region?: "UK" | "KR";
+    contact_app?: "WhatsApp" | "Telegram" | "KakaoTalk";
+    contact_handle?: string;
+    includeExtended: boolean;
+  }
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const fullName = input.full_name.trim();
+  if (fullName.length < 2) {
+    return { ok: false, error: "Please enter a name (at least 2 characters)." };
+  }
+
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: "Supabase is not configured." };
+
+  const patch: Record<string, unknown> = { full_name: fullName };
+  if (input.includeExtended) {
+    patch.city = (input.city ?? "").trim();
+    patch.region = input.region === "KR" ? "KR" : "UK";
+    patch.contact_app =
+      input.contact_app === "Telegram" || input.contact_app === "KakaoTalk"
+        ? input.contact_app
+        : "WhatsApp";
+    patch.contact_handle = (input.contact_handle ?? "").trim();
+  }
+
+  const { error } = await client.from("profiles").update(patch).eq("id", userId);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}

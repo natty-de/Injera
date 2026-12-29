@@ -112,6 +112,11 @@ async function main() {
       { path: "/shop", mustInclude: ["Open settings", "Shop Injera", "Cart &amp; Checkout"] },
       { path: "/checkout", mustInclude: ["Open settings", "Cart &amp; Orders"] },
       { path: "/demands", mustInclude: ["Open settings", "Injera"] },
+      { path: "/forgot-password", mustInclude: ["Reset your password"] },
+      { path: "/reset-password", mustInclude: ["Choose a new password"] },
+      { path: "/product", mustInclude: ["Open settings"] },
+      { path: "/store", mustInclude: ["Open settings"] },
+      { path: "/account", mustInclude: ["Open settings"] },
     ];
 
     for (const check of pageChecks) {

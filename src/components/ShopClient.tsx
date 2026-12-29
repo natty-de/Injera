@@ -355,12 +355,15 @@ export function ShopClient() {
                         canDrag ? "cursor-grab active:cursor-grabbing" : ""
                       }`}
                     >
-                      <div className="relative aspect-[4/3] overflow-hidden bg-background">
+                      <Link
+                        href={`/product?id=${encodeURIComponent(item.id)}`}
+                        className="relative aspect-[4/3] overflow-hidden bg-background block"
+                      >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={item.image_url || getCategoryFallbackImage(item.category)}
                           alt={item.title}
-                          className="h-full w-full object-cover"
+                          className="h-full w-full object-cover transition-transform hover:scale-105"
                         />
                         <span className="absolute left-3.5 top-3.5 rounded-full bg-[#FBF8F3]/92 px-3 py-1 font-mono text-[11px] font-bold text-[#231914]">
                           {item.region} · {item.city}
@@ -380,23 +383,27 @@ export function ShopClient() {
                               ? `Only ${item.stock_qty} left`
                               : `${item.stock_qty} in stock`}
                         </span>
-                      </div>
+                      </Link>
 
                       <div className="flex flex-1 flex-col p-5">
                         <div className="flex items-center justify-between gap-2 text-xs">
                           <span className="font-semibold uppercase tracking-wider text-accent">
                             {getCategoryLabel(item.category)}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedSellerId(item.seller_id)}
-                            className="truncate font-semibold underline underline-offset-2 hover:text-accent cursor-pointer"
+                          <Link
+                            href={`/store?id=${encodeURIComponent(item.seller_id)}`}
+                            className="truncate font-semibold underline underline-offset-2 hover:text-accent"
                           >
                             {item.seller_name || "Visit shop"}
-                          </button>
+                          </Link>
                         </div>
 
-                        <h3 className="mt-1.5 text-lg font-bold tracking-tight">{item.title}</h3>
+                        <Link
+                          href={`/product?id=${encodeURIComponent(item.id)}`}
+                          className="mt-1.5 text-lg font-bold tracking-tight hover:text-accent"
+                        >
+                          {item.title}
+                        </Link>
                         {item.description && (
                           <p className="mt-1.5 flex-1 text-sm leading-relaxed text-foreground/72 line-clamp-2">
                             {item.description}

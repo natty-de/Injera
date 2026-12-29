@@ -102,16 +102,19 @@ export function AppHeader() {
         <div className="flex shrink-0 items-center gap-2">
           {user ? (
             <>
-              <span className="hidden items-center gap-2 rounded-full border border-foreground/15 bg-surface px-3 py-1.5 text-xs font-semibold text-foreground md:inline-flex">
-                <span className="max-w-[110px] truncate">{user.name}</span>
-                <span className="rounded-full bg-foreground/10 px-2 py-0.5 text-[10px] font-bold text-foreground">
+              <Link
+                href="/account"
+                className="inline-flex items-center gap-2 rounded-full border border-foreground/15 bg-surface px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-accent"
+              >
+                <span className="max-w-[90px] truncate sm:max-w-[110px]">{user.name}</span>
+                <span className="hidden rounded-full bg-foreground/10 px-2 py-0.5 text-[10px] font-bold text-foreground sm:inline">
                   {ROLE_META[user.role].label}
                 </span>
-              </span>
+              </Link>
               <button
                 type="button"
                 onClick={() => void signOut()}
-                className="rounded-full border border-foreground/20 px-3 py-1.5 text-xs font-semibold text-foreground/80 transition-colors hover:border-accent hover:text-foreground cursor-pointer"
+                className="hidden rounded-full border border-foreground/20 px-3 py-1.5 text-xs font-semibold text-foreground/80 transition-colors hover:border-accent hover:text-foreground sm:inline-flex cursor-pointer"
               >
                 Sign out
               </button>

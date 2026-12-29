@@ -392,12 +392,22 @@ export function AuthPageClient() {
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="auth-password"
-                    className="block text-xs font-semibold uppercase tracking-wider text-foreground/70"
-                  >
-                    Password
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="auth-password"
+                      className="block text-xs font-semibold uppercase tracking-wider text-foreground/70"
+                    >
+                      Password
+                    </label>
+                    {mode === "signin" && (
+                      <Link
+                        href="/forgot-password"
+                        className="text-xs font-semibold text-accent underline-offset-4 hover:underline"
+                      >
+                        Forgot password?
+                      </Link>
+                    )}
+                  </div>
                   <div className="mt-1.5 flex items-center rounded-2xl border border-foreground/20 bg-background pr-2 focus-within:border-accent">
                     <input
                       id="auth-password"
