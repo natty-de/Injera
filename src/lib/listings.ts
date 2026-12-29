@@ -19,6 +19,11 @@ export interface ListingRecord {
   neighborhood: string;
   price: number;
   unit: string;
+  stock_qty: number;
+  sku: string;
+  origin: string;
+  ingredients: string;
+  freshness_note: string;
   fulfillment: ListingFulfillment;
   schedule: string;
   contact_app: ListingContactApp;
@@ -38,6 +43,11 @@ export interface ListingFormInput {
   neighborhood: string;
   price: number;
   unit: string;
+  stock_qty: number;
+  sku: string;
+  origin: string;
+  ingredients: string;
+  freshness_note: string;
   fulfillment: ListingFulfillment;
   schedule: string;
   contact_app: ListingContactApp;
@@ -102,7 +112,7 @@ export const STATUS_META: Record<
   ListingStatus,
   { label: string; description: string }
 > = {
-  active: { label: "Active", description: "Visible on /home right now" },
+  active: { label: "Active", description: "Visible in Shop & Home" },
   draft: { label: "Draft", description: "Saved privately for later" },
   paused: { label: "Paused", description: "Hidden while out of stock" },
   sold: { label: "Sold", description: "Marked finished / sold out" },
@@ -147,6 +157,9 @@ export function validateListingInput(input: ListingFormInput): string | null {
   if (!Number.isFinite(input.price) || input.price <= 0) {
     return "Please enter a price greater than 0.";
   }
+  if (!Number.isInteger(input.stock_qty) || input.stock_qty < 0) {
+    return "Stock quantity must be 0 or a positive whole number.";
+  }
   if (input.unit.trim().length < 1) {
     return "Please specify a unit (e.g., pack of 10, 500g, each).";
   }
@@ -167,6 +180,18 @@ export function validateImageFile(file: File): string | null {
     return "Image must be 5 MB or smaller.";
   }
   return null;
+}
+
+function normalizeRow(row: Record<string, unknown>): ListingRecord {
+  return {
+    ...(row as unknown as ListingRecord),
+    price: Number(row.price ?? 0),
+    stock_qty: Number(row.stock_qty ?? 0),
+    sku: String(row.sku ?? ""),
+    origin: String(row.origin ?? ""),
+    ingredients: String(row.ingredients ?? ""),
+    freshness_note: String(row.freshness_note ?? ""),
+  };
 }
 
 export async function uploadListingImage(
@@ -211,10 +236,7 @@ export async function fetchActiveListings(): Promise<ListingRecord[]> {
     .order("created_at", { ascending: false });
 
   if (error || !data) return [];
-  return (data as ListingRecord[]).map((row) => ({
-    ...row,
-    price: Number(row.price),
-  }));
+  return (data as Record<string, unknown>[]).map(normalizeRow);
 }
 
 export async function fetchMyListings(
@@ -232,10 +254,7 @@ export async function fetchMyListings(
   if (error) return { ok: false, error: error.message };
   return {
     ok: true,
-    listings: ((data ?? []) as ListingRecord[]).map((row) => ({
-      ...row,
-      price: Number(row.price),
-    })),
+    listings: ((data ?? []) as Record<string, unknown>[]).map(normalizeRow),
   };
 }
 
@@ -261,6 +280,11 @@ export async function createListing(
       neighborhood: input.neighborhood.trim(),
       price: input.price,
       unit: input.unit.trim(),
+      stock_qty: input.stock_qty,
+      sku: input.sku.trim(),
+      origin: input.origin.trim(),
+      ingredients: input.ingredients.trim(),
+      freshness_note: input.freshness_note.trim(),
       fulfillment: input.fulfillment,
       schedule: input.schedule.trim(),
       contact_app: input.contact_app,
@@ -274,8 +298,7 @@ export async function createListing(
   if (error || !data) {
     return { ok: false, error: error?.message ?? "Could not save listing." };
   }
-  const row = data as ListingRecord;
-  return { ok: true, listing: { ...row, price: Number(row.price) } };
+  return { ok: true, listing: normalizeRow(data as Record<string, unknown>) };
 }
 
 export async function updateListing(
@@ -294,6 +317,11 @@ export async function updateListing(
   if (input.neighborhood !== undefined) patch.neighborhood = input.neighborhood.trim();
   if (input.price !== undefined) patch.price = input.price;
   if (input.unit !== undefined) patch.unit = input.unit.trim();
+  if (input.stock_qty !== undefined) patch.stock_qty = Math.max(0, Math.floor(input.stock_qty));
+  if (input.sku !== undefined) patch.sku = input.sku.trim();
+  if (input.origin !== undefined) patch.origin = input.origin.trim();
+  if (input.ingredients !== undefined) patch.ingredients = input.ingredients.trim();
+  if (input.freshness_note !== undefined) patch.freshness_note = input.freshness_note.trim();
   if (input.fulfillment !== undefined) patch.fulfillment = input.fulfillment;
   if (input.schedule !== undefined) patch.schedule = input.schedule.trim();
   if (input.contact_app !== undefined) patch.contact_app = input.contact_app;
@@ -311,8 +339,7 @@ export async function updateListing(
   if (error || !data) {
     return { ok: false, error: error?.message ?? "Could not update listing." };
   }
-  const row = data as ListingRecord;
-  return { ok: true, listing: { ...row, price: Number(row.price) } };
+  return { ok: true, listing: normalizeRow(data as Record<string, unknown>) };
 }
 
 export async function deleteListing(

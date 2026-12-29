@@ -273,10 +273,14 @@ async function main() {
     assert.ok(headerText.includes("Home"), "Header missing Home");
     assert.ok(headerText.includes("Sign in"), "Header missing Sign in");
 
-    // Confirm honest Day-0 empty state appears after live Supabase fetch completes.
+    // Confirm live Supabase fetch completes — works both when empty (Day-0) and with real seller items.
     await cdp.waitFor(
-      `document.body.innerText.includes('No items posted yet')`,
-      "honest empty state after Supabase fetch"
+      `(() => {
+        const section = document.querySelector('#listings');
+        if (!section) return false;
+        return section.innerText.includes('No items posted yet') || section.querySelectorAll('article').length > 0;
+      })()`,
+      "live listings or honest empty state after Supabase fetch"
     );
     const pageText = await cdp.eval(`document.body.innerText`);
     assert.ok(pageText.includes("How Injera works"), "Missing How Injera works section");
@@ -285,19 +289,25 @@ async function main() {
       [...document.querySelectorAll('#listings button')].find(b => b.textContent.includes('UK (£)')).click()
     `);
     await cdp.waitFor(
-      `document.querySelector('#listings').innerText.includes('the United Kingdom')`,
-      "UK region switch updates empty state message"
+      `(() => {
+        const section = document.querySelector('#listings');
+        return section.innerText.includes('the United Kingdom') || section.innerText.includes('No items match your filter') || section.querySelectorAll('article').length > 0;
+      })()`,
+      "UK region switch updates listings view"
     );
 
     await cdp.eval(`
       [...document.querySelectorAll('#listings button')].find(b => b.textContent.includes('Korea (₩)')).click()
     `);
     await cdp.waitFor(
-      `document.querySelector('#listings').innerText.includes('South Korea')`,
-      "Korea region switch updates empty state message"
+      `(() => {
+        const section = document.querySelector('#listings');
+        return section.innerText.includes('South Korea') || section.innerText.includes('No items match your filter') || section.querySelectorAll('article').length > 0;
+      })()`,
+      "Korea region switch updates listings view"
     );
 
-    console.log("OK E2E 2: /home images, minimal nav, Day-0 empty state, region toggle");
+    console.log("OK E2E 2: /home images, minimal nav, live Supabase feed/empty state, region toggle");
 
     // ---------------------------------------------------------
     // 3. Auth E2E: Real Supabase /login UI (Buyer & Seller only; Admin invite-only)
@@ -343,14 +353,38 @@ async function main() {
     console.log("OK E2E 3: Real Supabase /login UI, Buyer/Seller roles, Admin invite-only, /verify-email error state");
 
     // ---------------------------------------------------------
-    // 4. Seller Studio (/seller): clean auth gate when signed out
+    // 4. My Shop (/seller): clean auth gate when signed out
     // ---------------------------------------------------------
     await cdp.send("Page.navigate", { url: `${BASE_URL}/seller` });
     await cdp.waitFor(
-      `document.body.innerText.includes('Sign in to open Seller Studio')`,
+      `document.body.innerText.includes('Sign in to open My Shop')`,
       "/seller shows auth gate when signed out"
     );
     console.log("OK E2E 4: /seller auth gate renders cleanly");
+
+    // ---------------------------------------------------------
+    // 5. Buyer Shop (/shop), Checkout (/checkout), Demands (/demands)
+    // ---------------------------------------------------------
+    await cdp.send("Page.navigate", { url: `${BASE_URL}/shop` });
+    await cdp.waitFor(
+      `document.body.innerText.includes('No items in the shop yet') || document.body.innerText.includes('Add to cart')`,
+      "/shop renders supermarket view"
+    );
+    console.log("OK E2E 5: /shop renders cleanly");
+
+    await cdp.send("Page.navigate", { url: `${BASE_URL}/checkout` });
+    await cdp.waitFor(
+      `document.body.innerText.includes('Your cart is empty')`,
+      "/checkout shows empty cart state"
+    );
+    console.log("OK E2E 6: /checkout empty cart renders cleanly");
+
+    await cdp.send("Page.navigate", { url: `${BASE_URL}/demands` });
+    await cdp.waitFor(
+      `document.body.innerText.includes('Sign in to view Demands')`,
+      "/demands shows auth gate when signed out"
+    );
+    console.log("OK E2E 7: /demands auth gate renders cleanly");
 
     assert.deepEqual(pageErrors, [], `Uncaught page errors: ${pageErrors.join("; ")}`);
     assert.deepEqual(failedRequests, [], `Failed network requests: ${failedRequests.join("; ")}`);

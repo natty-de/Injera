@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { HeaderAuthLink } from "@/components/HeaderAuthLink";
+import { AppHeader } from "@/components/AppHeader";
 import { InjeraIcon } from "@/components/InjeraLogo";
 import { getSessionUser, ROLE_META, subscribeToAuthChanges, type SessionUser } from "@/lib/auth";
 import {
@@ -26,8 +26,17 @@ import {
   type ListingRegion,
   type ListingStatus,
 } from "@/lib/listings";
+import {
+  fetchSellerOrders,
+  ORDER_STATUS_META,
+  PAYMENT_METHOD_META,
+  updateOrderStatus,
+  type OrderRecord,
+  type OrderStatus,
+} from "@/lib/orders";
+import { fetchMyShop, upsertMyShop, type ShopFormInput } from "@/lib/shops";
 
-type StudioTab = "listings" | "form";
+type StudioTab = "inventory" | "form" | "orders" | "shop";
 type StatusFilter = "ALL" | ListingStatus;
 
 const EMPTY_FORM: ListingFormInput = {
@@ -39,6 +48,11 @@ const EMPTY_FORM: ListingFormInput = {
   neighborhood: "",
   price: 12,
   unit: "pack of 10",
+  stock_qty: 10,
+  sku: "",
+  origin: "",
+  ingredients: "",
+  freshness_note: "",
   fulfillment: "both",
   schedule: "Order by Thu · Baked Fridays",
   contact_app: "WhatsApp",
@@ -47,37 +61,85 @@ const EMPTY_FORM: ListingFormInput = {
   status: "active",
 };
 
+const EMPTY_SHOP: ShopFormInput = {
+  shop_name: "",
+  tagline: "",
+  description: "",
+  region: "UK",
+  city: "London",
+  neighborhood: "",
+  opening_hours: "Fri–Sun · 9am–6pm",
+  pickup_note: "",
+  delivery_note: "",
+  contact_app: "WhatsApp",
+  contact_handle: "",
+};
+
 export function SellerStudioClient() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [listings, setListings] = useState<ListingRecord[]>([]);
-  const [loadingListings, setLoadingListings] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [shopForm, setShopForm] = useState<ShopFormInput>(EMPTY_SHOP);
+  const [hasShop, setHasShop] = useState(false);
 
-  const [tab, setTab] = useState<StudioTab>("listings");
+  const [loadingData, setLoadingData] = useState(false);
+  const [errorBanner, setErrorBanner] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const [tab, setTab] = useState<StudioTab>("inventory");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<ListingFormInput>(EMPTY_FORM);
   const [priceInput, setPriceInput] = useState(String(EMPTY_FORM.price));
+  const [stockInput, setStockInput] = useState(String(EMPTY_FORM.stock_qty));
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingShop, setSavingShop] = useState(false);
   const [formError, setFormError] = useState("");
-  const [notice, setNotice] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const loadMine = useCallback(async (sellerId: string) => {
-    setLoadingListings(true);
-    setLoadError("");
-    const result = await fetchMyListings(sellerId);
-    if (result.ok) {
-      setListings(result.listings);
+  const loadAll = useCallback(async (sessionUser: SessionUser) => {
+    setLoadingData(true);
+    setErrorBanner("");
+    const [listingRes, shopRes, sellerOrders] = await Promise.all([
+      fetchMyListings(sessionUser.id),
+      fetchMyShop(sessionUser.id),
+      fetchSellerOrders(sessionUser.id),
+    ]);
+
+    if (listingRes.ok) setListings(listingRes.listings);
+    else setErrorBanner(listingRes.error);
+
+    setOrders(sellerOrders);
+
+    if (shopRes) {
+      setHasShop(true);
+      setShopForm({
+        shop_name: shopRes.shop_name,
+        tagline: shopRes.tagline,
+        description: shopRes.description,
+        region: shopRes.region,
+        city: shopRes.city,
+        neighborhood: shopRes.neighborhood,
+        opening_hours: shopRes.opening_hours,
+        pickup_note: shopRes.pickup_note,
+        delivery_note: shopRes.delivery_note,
+        contact_app: shopRes.contact_app,
+        contact_handle: shopRes.contact_handle,
+      });
     } else {
-      setLoadError(result.error);
+      setHasShop(false);
+      setShopForm((prev) => ({
+        ...prev,
+        shop_name: prev.shop_name || sessionUser.name,
+      }));
     }
-    setLoadingListings(false);
+
+    setLoadingData(false);
   }, []);
 
   useEffect(() => {
@@ -88,7 +150,7 @@ export function SellerStudioClient() {
       setUser(sessionUser);
       setAuthReady(true);
       if (sessionUser && (sessionUser.role === "seller" || sessionUser.role === "admin")) {
-        void loadMine(sessionUser.id);
+        void loadAll(sessionUser);
       }
     });
 
@@ -97,9 +159,10 @@ export function SellerStudioClient() {
       setUser(sessionUser);
       setAuthReady(true);
       if (sessionUser && (sessionUser.role === "seller" || sessionUser.role === "admin")) {
-        void loadMine(sessionUser.id);
+        void loadAll(sessionUser);
       } else {
         setListings([]);
+        setOrders([]);
       }
     });
 
@@ -107,17 +170,25 @@ export function SellerStudioClient() {
       active = false;
       unsubscribe();
     };
-  }, [loadMine]);
+  }, [loadAll]);
 
   const counts = useMemo(() => {
-    return listings.reduce<Record<ListingStatus, number>>(
-      (acc, item) => {
-        acc[item.status] += 1;
-        return acc;
-      },
-      { active: 0, draft: 0, paused: 0, sold: 0 }
-    );
-  }, [listings]);
+    const statusCounts: Record<ListingStatus, number> = {
+      active: 0,
+      draft: 0,
+      paused: 0,
+      sold: 0,
+    };
+    let lowStock = 0;
+    for (const item of listings) {
+      statusCounts[item.status] += 1;
+      if (item.status === "active" && item.stock_qty <= 3) lowStock += 1;
+    }
+    const openOrders = orders.filter(
+      (o) => o.status !== "completed" && o.status !== "cancelled"
+    ).length;
+    return { ...statusCounts, lowStock, openOrders };
+  }, [listings, orders]);
 
   const visibleListings = useMemo(() => {
     if (statusFilter === "ALL") return listings;
@@ -126,8 +197,18 @@ export function SellerStudioClient() {
 
   function startNewListing() {
     setEditingId(null);
-    setForm(EMPTY_FORM);
-    setPriceInput(String(EMPTY_FORM.price));
+    const nextBase: ListingFormInput = {
+      ...EMPTY_FORM,
+      region: shopForm.region,
+      city: shopForm.city || (shopForm.region === "UK" ? "London" : "Seoul"),
+      neighborhood: shopForm.neighborhood,
+      contact_app: shopForm.contact_app,
+      contact_handle: shopForm.contact_handle,
+      price: shopForm.region === "UK" ? 12 : 18000,
+    };
+    setForm(nextBase);
+    setPriceInput(String(nextBase.price));
+    setStockInput(String(nextBase.stock_qty));
     setFormError("");
     setNotice("");
     setTab("form");
@@ -144,6 +225,11 @@ export function SellerStudioClient() {
       neighborhood: item.neighborhood,
       price: item.price,
       unit: item.unit,
+      stock_qty: item.stock_qty,
+      sku: item.sku,
+      origin: item.origin,
+      ingredients: item.ingredients,
+      freshness_note: item.freshness_note,
       fulfillment: item.fulfillment,
       schedule: item.schedule,
       contact_app: item.contact_app,
@@ -152,6 +238,7 @@ export function SellerStudioClient() {
       status: item.status,
     });
     setPriceInput(String(item.price));
+    setStockInput(String(item.stock_qty));
     setFormError("");
     setNotice("");
     setTab("form");
@@ -199,9 +286,11 @@ export function SellerStudioClient() {
     setNotice("");
 
     const parsedPrice = Number(priceInput);
+    const parsedStock = Math.max(0, Math.floor(Number(stockInput)));
     const payload: ListingFormInput = {
       ...form,
       price: Number.isFinite(parsedPrice) ? parsedPrice : 0,
+      stock_qty: Number.isFinite(parsedStock) ? parsedStock : 0,
     };
 
     setSaving(true);
@@ -219,48 +308,101 @@ export function SellerStudioClient() {
         setListings((prev) =>
           prev.map((item) => (item.id === editingId ? result.listing : item))
         );
-        setNotice("Listing updated.");
+        setNotice("Item updated.");
       } else {
         setListings((prev) => [result.listing, ...prev]);
         setNotice(
           result.listing.status === "active"
-            ? "Published! Your item is now live on /home."
+            ? "Published! Your item is now live in Shop & Home."
             : "Saved as draft."
         );
       }
 
       setEditingId(null);
-      setForm(EMPTY_FORM);
-      setPriceInput(String(EMPTY_FORM.price));
-      setTab("listings");
+      setTab("inventory");
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleQuickStatus(item: ListingRecord, nextStatus: ListingStatus) {
-    setLoadError("");
-    const result = await updateListing(item.id, { status: nextStatus });
+  async function handleQuickStock(item: ListingRecord, delta: number) {
+    const nextQty = Math.max(0, item.stock_qty + delta);
+    const result = await updateListing(item.id, { stock_qty: nextQty });
     if (!result.ok) {
-      setLoadError(result.error);
+      setErrorBanner(result.error);
       return;
     }
-    setListings((prev) =>
-      prev.map((row) => (row.id === item.id ? result.listing : row))
-    );
+    setListings((prev) => prev.map((row) => (row.id === item.id ? result.listing : row)));
+  }
+
+  async function handleQuickStatus(item: ListingRecord, nextStatus: ListingStatus) {
+    setErrorBanner("");
+    const result = await updateListing(item.id, { status: nextStatus });
+    if (!result.ok) {
+      setErrorBanner(result.error);
+      return;
+    }
+    setListings((prev) => prev.map((row) => (row.id === item.id ? result.listing : row)));
     setNotice(`Marked "${item.title}" as ${STATUS_META[nextStatus].label.toLowerCase()}.`);
   }
 
   async function handleDelete(id: string) {
-    setLoadError("");
+    setErrorBanner("");
     const result = await deleteListing(id);
     if (!result.ok) {
-      setLoadError(result.error);
+      setErrorBanner(result.error);
       return;
     }
     setListings((prev) => prev.filter((row) => row.id !== id));
     setConfirmDeleteId(null);
-    setNotice("Listing deleted.");
+    setNotice("Item deleted from your shop.");
+  }
+
+  async function handleOrderUpdate(
+    order: OrderRecord,
+    nextStatus: OrderStatus,
+    markPaid?: boolean
+  ) {
+    const result = await updateOrderStatus(
+      order.id,
+      nextStatus,
+      markPaid ? "paid" : undefined
+    );
+    if (!result.ok) {
+      setErrorBanner(result.error);
+      return;
+    }
+    setOrders((prev) =>
+      prev.map((row) =>
+        row.id === order.id
+          ? {
+              ...row,
+              status: nextStatus,
+              payment_status: markPaid ? "paid" : row.payment_status,
+            }
+          : row
+      )
+    );
+    setNotice(`Order updated to ${ORDER_STATUS_META[nextStatus]}.`);
+  }
+
+  async function handleSaveShop(event: FormEvent) {
+    event.preventDefault();
+    if (!user) return;
+    setErrorBanner("");
+    setNotice("");
+    setSavingShop(true);
+    try {
+      const result = await upsertMyShop(user.id, shopForm);
+      if (!result.ok) {
+        setErrorBanner(result.error);
+        return;
+      }
+      setHasShop(true);
+      setNotice("Shop profile saved!");
+    } finally {
+      setSavingShop(false);
+    }
   }
 
   const previewImage = form.image_url || getCategoryFallbackImage(form.category);
@@ -269,26 +411,9 @@ export function SellerStudioClient() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      {/* Sticky header leaving room for global Settings button */}
-      <header className="sticky top-0 z-30 border-b border-foreground/12 bg-background/88 backdrop-blur-md">
-        <div className="mx-auto flex h-18 max-w-7xl items-center justify-between gap-4 pl-5 pr-20 sm:pl-8">
-          <div className="flex items-center gap-6">
-            <Link href="/home" className="inline-flex shrink-0 items-center gap-2.5">
-              <InjeraIcon className="h-8 w-8" />
-              <span className="text-xl font-semibold tracking-tight">Injera</span>
-            </Link>
-            <nav aria-label="Seller navigation" className="hidden items-center gap-5 text-sm font-medium sm:flex">
-              <Link href="/home" className="text-foreground/70 hover:text-foreground">
-                Home
-              </Link>
-              <span className="text-foreground font-semibold">Seller Studio</span>
-            </nav>
-          </div>
-          <HeaderAuthLink />
-        </div>
-      </header>
+      <AppHeader />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6 sm:py-12">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
         {!authReady ? (
           <div className="h-56 animate-pulse rounded-[2rem] bg-surface" />
         ) : !user ? (
@@ -297,11 +422,11 @@ export function SellerStudioClient() {
               <InjeraIcon className="h-14 w-14" />
             </div>
             <h1 className="mt-5 text-2xl font-bold tracking-tight">
-              Sign in to open Seller Studio
+              Sign in to open My Shop
             </h1>
             <p className="mt-2.5 text-sm leading-relaxed text-foreground/72">
-              Create a Seller account (or sign in) to post fresh injera, spices,
-              and traditional goods directly to Injera.
+              Create a Seller account to manage your inventory, track stock, receive
+              orders, and respond to buyer demands.
             </p>
             <Link
               href="/login"
@@ -312,116 +437,127 @@ export function SellerStudioClient() {
           </div>
         ) : !canSell ? (
           <div className="mx-auto max-w-lg rounded-[2rem] border border-foreground/12 bg-surface p-10 text-center">
-            <h1 className="text-2xl font-bold tracking-tight">
-              Seller access required
-            </h1>
+            <h1 className="text-2xl font-bold tracking-tight">Seller access required</h1>
             <p className="mt-2.5 text-sm leading-relaxed text-foreground/72">
-              You&apos;re currently signed in as{" "}
+              You&apos;re signed in as{" "}
               <span className="font-semibold text-foreground">{user.name}</span> (
-              {ROLE_META[user.role].label}). Sign up with a Seller account or ask an
-              Admin to upgrade your profile role to post listings.
+              {ROLE_META[user.role].label}). Buyers can browse items in{" "}
+              <Link href="/shop" className="underline">Shop</Link> or post requests in{" "}
+              <Link href="/demands" className="underline">Demands</Link>.
             </p>
             <Link
-              href="/home"
+              href="/shop"
               className="mt-6 inline-flex rounded-full bg-accent px-6 py-3 text-sm font-semibold text-accent-ink hover:opacity-90"
             >
-              Back to Home
+              Go to Shop
             </Link>
           </div>
         ) : (
           <>
-            {/* Top Seller Studio header */}
+            {/* Header */}
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">
-                  Seller Studio · {ROLE_META[user.role].label}
+                  My Shop · {ROLE_META[user.role].label}
                 </p>
-                <h1 className="mt-1.5 text-3xl font-bold tracking-tight sm:text-4xl">
-                  Manage your shop
+                <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">
+                  {hasShop ? shopForm.shop_name : `${user.name}'s Shop`}
                 </h1>
-                <p className="mt-1.5 text-sm text-foreground/70">
-                  Signed in as <span className="font-semibold text-foreground">{user.name}</span>.
-                  Active listings show live on <Link href="/home" className="underline underline-offset-4 hover:text-foreground">Home</Link>.
+                <p className="mt-1 text-sm text-foreground/70">
+                  Manage detailed inventory, stock quantities, incoming orders, and your
+                  public shop profile.
                 </p>
               </div>
-
-              <button
-                type="button"
-                onClick={startNewListing}
-                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink transition-opacity hover:opacity-90 cursor-pointer"
-              >
-                <span aria-hidden="true">+</span>
-                <span>New listing</span>
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href="/demands"
+                  className="rounded-full border border-foreground/20 bg-surface px-4 py-2.5 text-sm font-semibold hover:border-accent"
+                >
+                  View buyer demands
+                </Link>
+                <button
+                  type="button"
+                  onClick={startNewListing}
+                  className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink hover:opacity-90 cursor-pointer"
+                >
+                  + Add item
+                </button>
+              </div>
             </div>
 
-            {/* Stats row */}
+            {/* KPI Stats */}
             <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-              {(["active", "draft", "paused", "sold"] as ListingStatus[]).map((st) => (
-                <div
-                  key={st}
-                  className="rounded-2xl border border-foreground/12 bg-surface p-4 sm:p-5"
-                >
-                  <p className="text-xs font-semibold uppercase tracking-wider text-foreground/60">
-                    {STATUS_META[st].label}
-                  </p>
-                  <p className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
-                    {counts[st]}
-                  </p>
-                </div>
-              ))}
+              <div className="rounded-2xl border border-foreground/12 bg-surface p-4 sm:p-5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-foreground/60">
+                  Active items
+                </p>
+                <p className="mt-2 text-2xl font-bold sm:text-3xl">{counts.active}</p>
+              </div>
+              <div className="rounded-2xl border border-foreground/12 bg-surface p-4 sm:p-5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-foreground/60">
+                  Low stock (≤ 3)
+                </p>
+                <p className="mt-2 text-2xl font-bold sm:text-3xl">{counts.lowStock}</p>
+              </div>
+              <div className="rounded-2xl border border-foreground/12 bg-surface p-4 sm:p-5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-foreground/60">
+                  Drafts
+                </p>
+                <p className="mt-2 text-2xl font-bold sm:text-3xl">{counts.draft}</p>
+              </div>
+              <div className="rounded-2xl border border-foreground/12 bg-surface p-4 sm:p-5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-foreground/60">
+                  Open orders
+                </p>
+                <p className="mt-2 text-2xl font-bold sm:text-3xl">{counts.openOrders}</p>
+              </div>
             </div>
 
             {/* Tabs */}
-            <div className="mt-8 flex items-center gap-2 border-b border-foreground/12 pb-3">
-              <button
-                type="button"
-                onClick={() => setTab("listings")}
-                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors cursor-pointer ${
-                  tab === "listings"
-                    ? "bg-foreground text-background"
-                    : "text-foreground/70 hover:bg-surface hover:text-foreground"
-                }`}
-              >
-                My Listings ({listings.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (tab !== "form") startNewListing();
-                }}
-                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors cursor-pointer ${
-                  tab === "form"
-                    ? "bg-foreground text-background"
-                    : "text-foreground/70 hover:bg-surface hover:text-foreground"
-                }`}
-              >
-                {editingId ? "Edit Listing" : "New Listing"}
-              </button>
+            <div className="mt-8 flex flex-wrap items-center gap-2 border-b border-foreground/12 pb-3">
+              {(
+                [
+                  { id: "inventory", label: `Inventory (${listings.length})` },
+                  { id: "form", label: editingId ? "Edit Item" : "Add Item" },
+                  { id: "orders", label: `Orders (${orders.length})` },
+                  { id: "shop", label: "Shop Profile" },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    if (t.id === "form" && tab !== "form" && !editingId) startNewListing();
+                    else setTab(t.id);
+                  }}
+                  className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors cursor-pointer ${
+                    tab === t.id
+                      ? "bg-foreground text-background"
+                      : "text-foreground/72 hover:bg-surface hover:text-foreground"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
 
             {notice && (
-              <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-accent/40 bg-accent/12 px-4 py-3 text-sm font-medium text-foreground">
+              <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-accent/40 bg-accent/12 px-4 py-3 text-sm font-medium">
                 <span>{notice}</span>
-                <button
-                  type="button"
-                  onClick={() => setNotice("")}
-                  className="text-xs font-semibold underline cursor-pointer"
-                >
+                <button type="button" onClick={() => setNotice("")} className="text-xs font-semibold underline cursor-pointer">
                   Dismiss
                 </button>
               </div>
             )}
-
-            {loadError && (
-              <p className="mt-5 rounded-2xl border border-accent/40 bg-accent/12 px-4 py-3 text-sm font-medium text-foreground">
-                {loadError}
+            {errorBanner && (
+              <p className="mt-5 rounded-2xl border border-accent/40 bg-accent/12 px-4 py-3 text-sm font-medium">
+                {errorBanner}
               </p>
             )}
 
-            {tab === "listings" ? (
+            {/* INVENTORY TAB */}
+            {tab === "inventory" && (
               <section className="mt-6">
-                {/* Status filter pills */}
                 <div className="flex flex-wrap gap-2">
                   {(["ALL", "active", "draft", "paused", "sold"] as StatusFilter[]).map((st) => (
                     <button
@@ -439,29 +575,21 @@ export function SellerStudioClient() {
                   ))}
                 </div>
 
-                {loadingListings ? (
+                {loadingData ? (
                   <div className="mt-6 h-40 animate-pulse rounded-3xl bg-surface" />
                 ) : visibleListings.length === 0 ? (
                   <div className="mt-6 rounded-[2rem] border border-dashed border-foreground/22 bg-surface px-6 py-14 text-center">
-                    <div className="mx-auto inline-flex items-center justify-center">
-                      <InjeraIcon className="h-12 w-12" />
-                    </div>
-                    <h2 className="mt-4 text-xl font-bold tracking-tight">
-                      {listings.length === 0
-                        ? "No listings in your shop yet"
-                        : "No listings match this status"}
-                    </h2>
+                    <h2 className="text-xl font-bold">No items in your shop yet</h2>
                     <p className="mx-auto mt-2 max-w-md text-sm text-foreground/70">
-                      {listings.length === 0
-                        ? "Add your first item with a photo, price in £ or ₩, and pickup/delivery notes."
-                        : "Switch the status filter above or create a new listing."}
+                      Stock your shop with detailed product info, stock counts, origin,
+                      ingredients, freshness window, and real photos.
                     </p>
                     <button
                       type="button"
                       onClick={startNewListing}
                       className="mt-6 rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-accent-ink hover:opacity-90 cursor-pointer"
                     >
-                      + Create your first listing
+                      + Add your first item
                     </button>
                   </div>
                 ) : (
@@ -488,7 +616,7 @@ export function SellerStudioClient() {
                             {STATUS_META[item.status].label}
                           </span>
                           <span className="absolute right-3.5 top-3.5 rounded-full bg-background/92 px-2.5 py-1 font-mono text-[11px] font-bold text-foreground shadow-sm">
-                            {item.region}
+                            {item.sku ? `SKU: ${item.sku}` : item.region}
                           </span>
                         </div>
 
@@ -496,20 +624,50 @@ export function SellerStudioClient() {
                           <p className="text-xs font-semibold uppercase tracking-wider text-accent">
                             {getCategoryLabel(item.category)}
                           </p>
-                          <h3 className="mt-1 text-lg font-bold tracking-tight">
-                            {item.title}
-                          </h3>
+                          <h3 className="mt-1 text-lg font-bold tracking-tight">{item.title}</h3>
                           <p className="mt-1 text-xs text-foreground/65">
                             {item.city}
                             {item.neighborhood ? ` · ${item.neighborhood}` : ""} ·{" "}
                             {formatFulfillmentLabel(item.fulfillment)}
                           </p>
+                          {(item.origin || item.freshness_note) && (
+                            <p className="mt-2 text-xs text-foreground/70">
+                              {[item.origin && `Origin: ${item.origin}`, item.freshness_note]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          )}
 
-                          <div className="mt-4 flex items-baseline justify-between border-t border-foreground/12 pt-3">
-                            <span className="text-lg font-bold">
-                              {formatListingPrice(item.price, item.region)}
-                            </span>
-                            <span className="text-xs text-foreground/60">{item.unit}</span>
+                          {/* Price + quick stock controls */}
+                          <div className="mt-4 flex items-center justify-between border-t border-foreground/12 pt-3">
+                            <div>
+                              <span className="text-lg font-bold">
+                                {formatListingPrice(item.price, item.region)}
+                              </span>
+                              <span className="ml-1.5 text-xs text-foreground/60">{item.unit}</span>
+                            </div>
+
+                            <div className="inline-flex items-center gap-1.5 rounded-full border border-foreground/15 bg-background px-2 py-0.5 text-xs">
+                              <button
+                                type="button"
+                                onClick={() => void handleQuickStock(item, -1)}
+                                aria-label="Decrease stock"
+                                className="h-6 w-6 rounded-full font-bold hover:bg-surface cursor-pointer"
+                              >
+                                −
+                              </button>
+                              <span className="min-w-[52px] text-center font-semibold">
+                                {item.stock_qty} in stock
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => void handleQuickStock(item, 1)}
+                                aria-label="Increase stock"
+                                className="h-6 w-6 rounded-full font-bold hover:bg-surface cursor-pointer"
+                              >
+                                +
+                              </button>
+                            </div>
                           </div>
 
                           <div className="mt-4 flex flex-wrap gap-1.5">
@@ -520,8 +678,7 @@ export function SellerStudioClient() {
                             >
                               Edit
                             </button>
-
-                            {item.status !== "active" && (
+                            {item.status !== "active" ? (
                               <button
                                 type="button"
                                 onClick={() => void handleQuickStatus(item, "active")}
@@ -529,8 +686,7 @@ export function SellerStudioClient() {
                               >
                                 Publish
                               </button>
-                            )}
-                            {item.status === "active" && (
+                            ) : (
                               <button
                                 type="button"
                                 onClick={() => void handleQuickStatus(item, "paused")}
@@ -545,12 +701,12 @@ export function SellerStudioClient() {
                                 onClick={() => void handleQuickStatus(item, "sold")}
                                 className="rounded-full border border-foreground/20 bg-background px-3 py-1 text-xs font-semibold hover:border-accent cursor-pointer"
                               >
-                                Mark sold
+                                Sold
                               </button>
                             )}
 
                             {confirmDeleteId === item.id ? (
-                              <div className="flex items-center gap-1.5">
+                              <div className="ml-auto flex items-center gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() => void handleDelete(item.id)}
@@ -561,7 +717,7 @@ export function SellerStudioClient() {
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteId(null)}
-                                  className="px-1.5 text-xs text-foreground/70 hover:text-foreground cursor-pointer"
+                                  className="text-xs text-foreground/70 cursor-pointer"
                                 >
                                   Cancel
                                 </button>
@@ -582,35 +738,37 @@ export function SellerStudioClient() {
                   </div>
                 )}
               </section>
-            ) : (
-              /* Create / Edit Listing Form + Live Card Preview */
+            )}
+
+            {/* DETAILED ADD / EDIT ITEM TAB */}
+            {tab === "form" && (
               <section className="mt-6 grid gap-8 lg:grid-cols-12">
                 <form
                   onSubmit={handleSubmit}
                   className="space-y-5 rounded-[2rem] border border-foreground/12 bg-surface p-6 sm:p-8 lg:col-span-7"
                 >
                   <div className="flex items-center justify-between">
-                    <h2 className="text-xl font-bold tracking-tight">
-                      {editingId ? "Edit listing" : "Create a new listing"}
+                    <h2 className="text-xl font-bold">
+                      {editingId ? "Edit shop item" : "Add detailed item to shop"}
                     </h2>
                     {editingId && (
                       <button
                         type="button"
                         onClick={() => {
                           setEditingId(null);
-                          setTab("listings");
+                          setTab("inventory");
                         }}
                         className="text-xs font-semibold underline cursor-pointer"
                       >
-                        Cancel edit
+                        Cancel
                       </button>
                     )}
                   </div>
 
-                  {/* Real Photo Upload */}
+                  {/* Photo upload */}
                   <div>
                     <label className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
-                      Item photo (optional · JPEG, PNG, WebP · max 5 MB)
+                      Item photo (JPEG, PNG, WebP · max 5 MB)
                     </label>
                     <div className="mt-2 flex flex-wrap items-center gap-3">
                       <input
@@ -624,7 +782,7 @@ export function SellerStudioClient() {
                         type="button"
                         disabled={uploading}
                         onClick={() => fileInputRef.current?.click()}
-                        className="rounded-full border border-foreground/22 bg-background px-4 py-2 text-xs font-semibold transition-colors hover:border-accent disabled:opacity-50 cursor-pointer"
+                        className="rounded-full border border-foreground/22 bg-background px-4 py-2 text-xs font-semibold hover:border-accent disabled:opacity-50 cursor-pointer"
                       >
                         {uploading ? "Uploading..." : form.image_url ? "Replace photo" : "Upload photo"}
                       </button>
@@ -632,59 +790,60 @@ export function SellerStudioClient() {
                         <button
                           type="button"
                           onClick={() => setForm((prev) => ({ ...prev, image_url: null }))}
-                          className="text-xs font-semibold text-foreground/65 underline hover:text-foreground cursor-pointer"
+                          className="text-xs font-semibold underline cursor-pointer"
                         >
-                          Remove photo
+                          Remove
                         </button>
-                      )}
-                      {!form.image_url && (
-                        <span className="text-xs text-foreground/55">
-                          Uses the category photo if left empty.
-                        </span>
                       )}
                     </div>
                   </div>
 
-                  <div>
-                    <label htmlFor="seller-title" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
-                      Title *
-                    </label>
-                    <input
-                      id="seller-title"
-                      type="text"
-                      required
-                      maxLength={120}
-                      value={form.title}
-                      onChange={(e) => setForm((prev) => ({ ...prev, title: e.target.value }))}
-                      placeholder="e.g. Fresh Friday Teff Injera"
-                      className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
-                    />
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="sm:col-span-2">
+                      <label htmlFor="s-title" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                        Title *
+                      </label>
+                      <input
+                        id="s-title"
+                        required
+                        value={form.title}
+                        onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
+                        placeholder="e.g. Fresh 100% Teff Injera"
+                        className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="s-sku" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                        SKU / Code
+                      </label>
+                      <input
+                        id="s-sku"
+                        value={form.sku}
+                        onChange={(e) => setForm((p) => ({ ...p, sku: e.target.value }))}
+                        placeholder="INJ-01"
+                        className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 font-mono text-sm focus:border-accent focus:outline-none"
+                      />
+                    </div>
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
-                      <label htmlFor="seller-category" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                      <label htmlFor="s-cat" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
                         Category
                       </label>
                       <select
-                        id="seller-category"
+                        id="s-cat"
                         value={form.category}
                         onChange={(e) =>
-                          setForm((prev) => ({
-                            ...prev,
-                            category: e.target.value as ListingCategory,
-                          }))
+                          setForm((p) => ({ ...p, category: e.target.value as ListingCategory }))
                         }
                         className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
                       >
                         {CATEGORY_OPTIONS.map((c) => (
-                          <option key={c.slug} value={c.slug}>
-                            {c.label}
-                          </option>
+                          <option key={c.slug} value={c.slug}>{c.label}</option>
                         ))}
                       </select>
                     </div>
-
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wider text-foreground/70">
                         Region &amp; Currency
@@ -695,7 +854,7 @@ export function SellerStudioClient() {
                             key={r.code}
                             type="button"
                             onClick={() => handleRegionChange(r.code)}
-                            className={`rounded-2xl border px-3 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                            className={`rounded-2xl border px-3 py-2.5 text-xs font-semibold cursor-pointer ${
                               form.region === r.code
                                 ? "border-accent bg-accent text-accent-ink"
                                 : "border-foreground/15 bg-background hover:border-accent"
@@ -708,68 +867,47 @@ export function SellerStudioClient() {
                     </div>
                   </div>
 
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-4 sm:grid-cols-3">
                     <div>
-                      <label htmlFor="seller-city" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
-                        City *
-                      </label>
-                      <input
-                        id="seller-city"
-                        type="text"
-                        required
-                        value={form.city}
-                        onChange={(e) => setForm((prev) => ({ ...prev, city: e.target.value }))}
-                        placeholder="London or Seoul"
-                        className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="seller-neighborhood" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
-                        Neighborhood (optional)
-                      </label>
-                      <input
-                        id="seller-neighborhood"
-                        type="text"
-                        value={form.neighborhood}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, neighborhood: e.target.value }))
-                        }
-                        placeholder="Peckham or Itaewon"
-                        className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label htmlFor="seller-price" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                      <label htmlFor="s-price" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
                         Price ({form.region === "UK" ? "£" : "₩"}) *
                       </label>
                       <input
-                        id="seller-price"
+                        id="s-price"
                         type="number"
                         required
                         min="1"
                         step={form.region === "UK" ? "0.5" : "500"}
                         value={priceInput}
-                        onChange={(e) => {
-                          setPriceInput(e.target.value);
-                          setForm((prev) => ({ ...prev, price: Number(e.target.value) || 0 }));
-                        }}
+                        onChange={(e) => setPriceInput(e.target.value)}
                         className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label htmlFor="seller-unit" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
-                        Unit / Pack size *
+                      <label htmlFor="s-unit" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                        Unit / Weight *
                       </label>
                       <input
-                        id="seller-unit"
-                        type="text"
+                        id="s-unit"
                         required
                         value={form.unit}
-                        onChange={(e) => setForm((prev) => ({ ...prev, unit: e.target.value }))}
-                        placeholder="pack of 10, 500g, each"
+                        onChange={(e) => setForm((p) => ({ ...p, unit: e.target.value }))}
+                        placeholder="pack of 10 / 500g"
+                        className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="s-stock" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                        Stock Qty *
+                      </label>
+                      <input
+                        id="s-stock"
+                        type="number"
+                        required
+                        min="0"
+                        step="1"
+                        value={stockInput}
+                        onChange={(e) => setStockInput(e.target.value)}
                         className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
                       />
                     </div>
@@ -777,17 +915,81 @@ export function SellerStudioClient() {
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
-                      <label htmlFor="seller-fulfillment" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                      <label htmlFor="s-city" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                        City *
+                      </label>
+                      <input
+                        id="s-city"
+                        required
+                        value={form.city}
+                        onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))}
+                        className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="s-nb" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                        Neighborhood
+                      </label>
+                      <input
+                        id="s-nb"
+                        value={form.neighborhood}
+                        onChange={(e) => setForm((p) => ({ ...p, neighborhood: e.target.value }))}
+                        placeholder="Peckham / Itaewon"
+                        className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="s-origin" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                        Origin
+                      </label>
+                      <input
+                        id="s-origin"
+                        value={form.origin}
+                        onChange={(e) => setForm((p) => ({ ...p, origin: e.target.value }))}
+                        placeholder="e.g. Debre Zeit / Yirgacheffe"
+                        className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="s-fresh" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                        Freshness / Expiry note
+                      </label>
+                      <input
+                        id="s-fresh"
+                        value={form.freshness_note}
+                        onChange={(e) => setForm((p) => ({ ...p, freshness_note: e.target.value }))}
+                        placeholder="Best within 4 days chilled"
+                        className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="s-ing" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                      Ingredients / Care details
+                    </label>
+                    <input
+                      id="s-ing"
+                      value={form.ingredients}
+                      onChange={(e) => setForm((p) => ({ ...p, ingredients: e.target.value }))}
+                      placeholder="100% brown & white teff, water (no preservatives)"
+                      className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="s-ful" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
                         Handover
                       </label>
                       <select
-                        id="seller-fulfillment"
+                        id="s-ful"
                         value={form.fulfillment}
                         onChange={(e) =>
-                          setForm((prev) => ({
-                            ...prev,
-                            fulfillment: e.target.value as ListingFulfillment,
-                          }))
+                          setForm((p) => ({ ...p, fulfillment: e.target.value as ListingFulfillment }))
                         }
                         className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
                       >
@@ -797,15 +999,13 @@ export function SellerStudioClient() {
                       </select>
                     </div>
                     <div>
-                      <label htmlFor="seller-schedule" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
-                        Availability / schedule
+                      <label htmlFor="s-sch" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                        Batch / Schedule
                       </label>
                       <input
-                        id="seller-schedule"
-                        type="text"
+                        id="s-sch"
                         value={form.schedule}
-                        onChange={(e) => setForm((prev) => ({ ...prev, schedule: e.target.value }))}
-                        placeholder="Baked Fridays · Sat pickup"
+                        onChange={(e) => setForm((p) => ({ ...p, schedule: e.target.value }))}
                         className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
                       />
                     </div>
@@ -813,17 +1013,14 @@ export function SellerStudioClient() {
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
-                      <label htmlFor="seller-contact-app" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                      <label htmlFor="s-app" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
                         Contact app
                       </label>
                       <select
-                        id="seller-contact-app"
+                        id="s-app"
                         value={form.contact_app}
                         onChange={(e) =>
-                          setForm((prev) => ({
-                            ...prev,
-                            contact_app: e.target.value as ListingContactApp,
-                          }))
+                          setForm((p) => ({ ...p, contact_app: e.target.value as ListingContactApp }))
                         }
                         className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
                       >
@@ -833,63 +1030,51 @@ export function SellerStudioClient() {
                       </select>
                     </div>
                     <div>
-                      <label htmlFor="seller-contact-handle" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
-                        Phone or handle (optional)
+                      <label htmlFor="s-handle" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                        Phone / handle
                       </label>
                       <input
-                        id="seller-contact-handle"
-                        type="text"
+                        id="s-handle"
                         value={form.contact_handle}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, contact_handle: e.target.value }))
-                        }
-                        placeholder="@yourhandle"
+                        onChange={(e) => setForm((p) => ({ ...p, contact_handle: e.target.value }))}
+                        placeholder="@handle"
                         className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label htmlFor="seller-description" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                    <label htmlFor="s-desc" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
                       Description
                     </label>
                     <textarea
-                      id="seller-description"
+                      id="s-desc"
                       rows={3}
-                      maxLength={2000}
                       value={form.description}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, description: e.target.value }))
-                      }
-                      placeholder="Ingredients, freshness, sizing, or meetup landmark..."
+                      onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
                       className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
                     />
                   </div>
 
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-foreground/70">
-                      Visibility
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {(["active", "draft", "paused", "sold"] as ListingStatus[]).map((st) => (
-                        <button
-                          key={st}
-                          type="button"
-                          onClick={() => setForm((prev) => ({ ...prev, status: st }))}
-                          className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                            form.status === st
-                              ? "bg-foreground text-background"
-                              : "border border-foreground/15 bg-background text-foreground/75 hover:text-foreground"
-                          }`}
-                        >
-                          {STATUS_META[st].label}
-                        </button>
-                      ))}
-                    </div>
+                  <div className="flex flex-wrap gap-2">
+                    {(["active", "draft", "paused", "sold"] as ListingStatus[]).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setForm((p) => ({ ...p, status: st }))}
+                        className={`rounded-full px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                          form.status === st
+                            ? "bg-foreground text-background"
+                            : "border border-foreground/15 bg-background text-foreground/75"
+                        }`}
+                      >
+                        {STATUS_META[st].label}
+                      </button>
+                    ))}
                   </div>
 
                   {formError && (
-                    <p className="rounded-2xl border border-accent/40 bg-accent/12 px-4 py-2.5 text-xs font-semibold text-foreground">
+                    <p className="rounded-2xl border border-accent/40 bg-accent/12 px-4 py-2.5 text-xs font-semibold">
                       {formError}
                     </p>
                   )}
@@ -897,64 +1082,48 @@ export function SellerStudioClient() {
                   <button
                     type="submit"
                     disabled={saving || uploading}
-                    className="w-full rounded-full bg-accent px-6 py-3 text-sm font-semibold text-accent-ink transition-opacity hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                    className="w-full rounded-full bg-accent px-6 py-3 text-sm font-semibold text-accent-ink hover:opacity-90 disabled:opacity-60 cursor-pointer"
                   >
-                    {saving
-                      ? "Saving..."
-                      : editingId
-                        ? "Save changes"
-                        : form.status === "active"
-                          ? "Publish listing"
-                          : "Save draft"}
+                    {saving ? "Saving..." : editingId ? "Save changes" : "Save item to shop"}
                   </button>
                 </form>
 
-                {/* Live card preview */}
+                {/* Live preview */}
                 <aside className="lg:col-span-5">
                   <div className="sticky top-24">
-                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-foreground/60">
-                      Live preview (how buyers see it)
+                    <p className="text-xs font-semibold uppercase tracking-wider text-foreground/60">
+                      Buyer preview
                     </p>
-                    <article className="mt-3 overflow-hidden rounded-3xl border border-foreground/12 bg-surface shadow-sm">
+                    <article className="mt-3 overflow-hidden rounded-3xl border border-foreground/12 bg-surface">
                       <div className="relative aspect-[4/3] overflow-hidden bg-background">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={previewImage}
-                          alt="Listing preview"
-                          className="h-full w-full object-cover"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-[#14100E]/45 via-transparent to-transparent" />
+                        <img src={previewImage} alt="Preview" className="h-full w-full object-cover" />
                         <span className="absolute left-4 top-4 rounded-full bg-[#FBF8F3]/92 px-3 py-1 font-mono text-[11px] font-bold text-[#231914]">
                           {form.region} · {form.city || "City"}
-                          {form.neighborhood ? ` · ${form.neighborhood}` : ""}
                         </span>
-                        {form.schedule && (
-                          <span className="absolute bottom-4 left-4 rounded-full bg-[#14100E]/75 px-3 py-1 text-[11px] font-medium text-[#F5EFE6]">
-                            {form.schedule}
-                          </span>
-                        )}
+                        <span className="absolute right-4 top-4 rounded-full bg-[#14100E]/75 px-3 py-1 text-[11px] font-semibold text-[#F5EFE6]">
+                          {Number(stockInput) > 0 ? `${stockInput} in stock` : "Out of stock"}
+                        </span>
                       </div>
                       <div className="p-5">
-                        <p className="text-xs font-semibold uppercase tracking-[0.1em] text-accent">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-accent">
                           {getCategoryLabel(form.category)}
                         </p>
-                        <h3 className="mt-1.5 text-lg font-bold tracking-tight">
+                        <h3 className="mt-1 text-lg font-bold">
                           {form.title.trim() || "Your item title"}
                         </h3>
-                        <p className="mt-2 text-sm leading-relaxed text-foreground/72">
-                          {form.description.trim() || "Add a short helpful description for your buyers."}
-                        </p>
-                        <div className="mt-5 flex items-end justify-between border-t border-foreground/12 pt-4">
+                        {form.ingredients && (
+                          <p className="mt-1.5 text-xs text-foreground/70">{form.ingredients}</p>
+                        )}
+                        <div className="mt-4 flex items-end justify-between border-t border-foreground/12 pt-3">
                           <div>
-                            <p className="text-xl font-bold leading-none">
+                            <p className="text-xl font-bold">
                               {formatListingPrice(previewPrice, form.region)}
                             </p>
-                            <p className="mt-1 text-xs text-foreground/60">
-                              {form.unit || "each"}
-                            </p>
+                            <p className="text-xs text-foreground/60">{form.unit || "each"}</p>
                           </div>
                           <span className="text-xs font-medium text-foreground/70">
-                            {user.name}
+                            {shopForm.shop_name || user.name}
                           </span>
                         </div>
                       </div>
@@ -962,6 +1131,286 @@ export function SellerStudioClient() {
                   </div>
                 </aside>
               </section>
+            )}
+
+            {/* ORDERS TAB */}
+            {tab === "orders" && (
+              <section className="mt-6 space-y-4">
+                {orders.length === 0 ? (
+                  <div className="rounded-[2rem] border border-dashed border-foreground/22 bg-surface p-12 text-center">
+                    <h2 className="text-lg font-bold">No orders yet</h2>
+                    <p className="mt-2 text-sm text-foreground/70">
+                      When buyers check out items from your shop, orders appear right here.
+                    </p>
+                  </div>
+                ) : (
+                  orders.map((order) => (
+                    <article
+                      key={order.id}
+                      className="rounded-3xl border border-foreground/12 bg-surface p-6"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-foreground/12 pb-4">
+                        <div>
+                          <p className="text-sm font-bold">
+                            Order from {order.buyer_name}
+                          </p>
+                          <p className="mt-0.5 text-xs text-foreground/65">
+                            {new Date(order.created_at).toLocaleString()} ·{" "}
+                            {order.fulfillment === "pickup" ? "Local pickup" : "Delivery"} ·{" "}
+                            {PAYMENT_METHOD_META[order.payment_method].label} (
+                            {order.payment_status})
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-ink">
+                            {ORDER_STATUS_META[order.status]}
+                          </span>
+                          <span className="text-lg font-bold">
+                            {formatListingPrice(order.total, order.region)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <ul className="mt-3 space-y-1.5 text-sm">
+                        {order.items.map((line) => (
+                          <li key={line.id} className="flex justify-between">
+                            <span>
+                              {line.quantity}× {line.title}{" "}
+                              <span className="text-xs text-foreground/60">({line.unit})</span>
+                            </span>
+                            <span className="font-semibold">
+                              {formatListingPrice(line.unit_price * line.quantity, order.region)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+
+                      {(order.delivery_address || order.note) && (
+                        <div className="mt-3 rounded-2xl bg-background p-3 text-xs text-foreground/75">
+                          {order.delivery_address && <p><strong>Location:</strong> {order.delivery_address}</p>}
+                          {order.note && <p className="mt-1"><strong>Note:</strong> {order.note}</p>}
+                        </div>
+                      )}
+
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        {order.status === "pending" && (
+                          <button
+                            type="button"
+                            onClick={() => void handleOrderUpdate(order, "confirmed")}
+                            className="rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink cursor-pointer"
+                          >
+                            Confirm order
+                          </button>
+                        )}
+                        {(order.status === "pending" || order.status === "confirmed") && (
+                          <button
+                            type="button"
+                            onClick={() => void handleOrderUpdate(order, "ready")}
+                            className="rounded-full border border-foreground/20 bg-background px-4 py-1.5 text-xs font-semibold hover:border-accent cursor-pointer"
+                          >
+                            Mark ready
+                          </button>
+                        )}
+                        {order.status !== "completed" && order.status !== "cancelled" && (
+                          <button
+                            type="button"
+                            onClick={() => void handleOrderUpdate(order, "completed", true)}
+                            className="rounded-full bg-foreground px-4 py-1.5 text-xs font-semibold text-background cursor-pointer"
+                          >
+                            Complete &amp; mark paid
+                          </button>
+                        )}
+                        {order.status !== "cancelled" && order.status !== "completed" && (
+                          <button
+                            type="button"
+                            onClick={() => void handleOrderUpdate(order, "cancelled")}
+                            className="rounded-full px-3 py-1.5 text-xs font-semibold text-foreground/60 hover:text-foreground cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  ))
+                )}
+              </section>
+            )}
+
+            {/* SHOP PROFILE TAB */}
+            {tab === "shop" && (
+              <form
+                onSubmit={handleSaveShop}
+                className="mt-6 max-w-2xl space-y-5 rounded-[2rem] border border-foreground/12 bg-surface p-6 sm:p-8"
+              >
+                <h2 className="text-xl font-bold">Public shop profile</h2>
+                <p className="text-sm text-foreground/70">
+                  Buyers see this when they browse your shop alone.
+                </p>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="sh-name" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                      Shop name *
+                    </label>
+                    <input
+                      id="sh-name"
+                      required
+                      value={shopForm.shop_name}
+                      onChange={(e) => setShopForm((p) => ({ ...p, shop_name: e.target.value }))}
+                      placeholder="e.g. Selam Kitchen"
+                      className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="sh-tag" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                      Tagline
+                    </label>
+                    <input
+                      id="sh-tag"
+                      value={shopForm.tagline}
+                      onChange={(e) => setShopForm((p) => ({ ...p, tagline: e.target.value }))}
+                      placeholder="Fresh Friday injera & spices"
+                      className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="sh-desc" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                    Shop story / about
+                  </label>
+                  <textarea
+                    id="sh-desc"
+                    rows={3}
+                    value={shopForm.description}
+                    onChange={(e) => setShopForm((p) => ({ ...p, description: e.target.value }))}
+                    className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <label htmlFor="sh-reg" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                      Region
+                    </label>
+                    <select
+                      id="sh-reg"
+                      value={shopForm.region}
+                      onChange={(e) =>
+                        setShopForm((p) => ({ ...p, region: e.target.value as ListingRegion }))
+                      }
+                      className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                    >
+                      <option value="UK">UK (£)</option>
+                      <option value="KR">Korea (₩)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="sh-city" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                      City
+                    </label>
+                    <input
+                      id="sh-city"
+                      value={shopForm.city}
+                      onChange={(e) => setShopForm((p) => ({ ...p, city: e.target.value }))}
+                      className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="sh-nb" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                      Neighborhood
+                    </label>
+                    <input
+                      id="sh-nb"
+                      value={shopForm.neighborhood}
+                      onChange={(e) => setShopForm((p) => ({ ...p, neighborhood: e.target.value }))}
+                      className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="sh-hrs" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                      Opening / baking hours
+                    </label>
+                    <input
+                      id="sh-hrs"
+                      value={shopForm.opening_hours}
+                      onChange={(e) => setShopForm((p) => ({ ...p, opening_hours: e.target.value }))}
+                      className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="sh-app" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                      Preferred chat app
+                    </label>
+                    <select
+                      id="sh-app"
+                      value={shopForm.contact_app}
+                      onChange={(e) =>
+                        setShopForm((p) => ({
+                          ...p,
+                          contact_app: e.target.value as ListingContactApp,
+                        }))
+                      }
+                      className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                    >
+                      <option value="WhatsApp">WhatsApp</option>
+                      <option value="Telegram">Telegram</option>
+                      <option value="KakaoTalk">KakaoTalk</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="sh-pick" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                      Pickup policy
+                    </label>
+                    <input
+                      id="sh-pick"
+                      value={shopForm.pickup_note}
+                      onChange={(e) => setShopForm((p) => ({ ...p, pickup_note: e.target.value }))}
+                      placeholder="Station exit pickup on Saturdays"
+                      className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="sh-del" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                      Delivery policy
+                    </label>
+                    <input
+                      id="sh-del"
+                      value={shopForm.delivery_note}
+                      onChange={(e) => setShopForm((p) => ({ ...p, delivery_note: e.target.value }))}
+                      placeholder="Royal Mail / CJ parcel nationwide"
+                      className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="sh-handle" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                    Contact handle / phone
+                  </label>
+                  <input
+                    id="sh-handle"
+                    value={shopForm.contact_handle}
+                    onChange={(e) => setShopForm((p) => ({ ...p, contact_handle: e.target.value }))}
+                    placeholder="@myshop"
+                    className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingShop}
+                  className="rounded-full bg-accent px-6 py-3 text-sm font-semibold text-accent-ink hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                >
+                  {savingShop ? "Saving..." : "Save shop profile"}
+                </button>
+              </form>
             )}
           </>
         )}

@@ -23,20 +23,26 @@ function checkStaticAssets() {
     assert.ok(logoTsx.includes(hex), `InjeraLogo.tsx missing natural injera color ${hex}`);
   }
 
-  // 2. Check top nav removed Categories, Marketplace, Sell, and Start selling, and uses HeaderAuthLink.
+  // 2. Check top nav uses role-aware AppHeader, and StandardHome has no fake listings.
   const homeTsx = fs.readFileSync(
     path.join(ROOT, "src/components/StandardHome.tsx"),
     "utf8"
   );
-  const headerMatch = homeTsx.match(/<header[\s\S]*?<\/header>/);
-  assert.ok(headerMatch, "StandardHome.tsx missing <header>");
-  const header = headerMatch[0];
-  assert.ok(header.includes("HeaderAuthLink"), "Header missing HeaderAuthLink");
-  assert.ok(!header.includes("Categories"), "Header should not contain Categories link");
-  assert.ok(!header.includes("Marketplace"), "Header should not contain Marketplace link");
-  assert.ok(!header.includes(">\n              Sell\n"), "Header should not contain Sell link");
-  assert.ok(!header.includes("Start selling"), "Header should not contain Start selling button");
+  assert.ok(homeTsx.includes("<AppHeader"), "StandardHome.tsx missing <AppHeader />");
   assert.ok(!homeTsx.includes("SAMPLE_LISTINGS"), "StandardHome.tsx should not contain fake SAMPLE_LISTINGS");
+
+  const headerTsx = fs.readFileSync(
+    path.join(ROOT, "src/components/AppHeader.tsx"),
+    "utf8"
+  );
+  assert.ok(headerTsx.includes("Home"), "AppHeader missing Home link");
+  assert.ok(headerTsx.includes("My Shop"), "AppHeader missing My Shop link");
+  assert.ok(headerTsx.includes("Shop"), "AppHeader missing Shop link");
+  assert.ok(headerTsx.includes("Demands"), "AppHeader missing Demands link");
+  assert.ok(headerTsx.includes("Sign in"), "AppHeader missing Sign in link");
+  assert.ok(!headerTsx.includes("Categories"), "AppHeader should not contain Categories link");
+  assert.ok(!headerTsx.includes("Marketplace"), "AppHeader should not contain Marketplace link");
+  assert.ok(!headerTsx.includes("Start selling"), "AppHeader should not contain Start selling button");
 
   // 3. Check all 4 generated marketplace images exist and are substantial JPEGs.
   for (const img of [
@@ -102,7 +108,10 @@ async function main() {
         mustInclude: ["Welcome back", "Continue with Google", "Sign in", "Sign up"],
       },
       { path: "/verify-email", mustInclude: ["Open settings"] },
-      { path: "/seller", mustInclude: ["Open settings", "Seller Studio"] },
+      { path: "/seller", mustInclude: ["Open settings", "Injera"] },
+      { path: "/shop", mustInclude: ["Open settings", "Shop Injera", "Cart &amp; Checkout"] },
+      { path: "/checkout", mustInclude: ["Open settings", "Cart &amp; Orders"] },
+      { path: "/demands", mustInclude: ["Open settings", "Injera"] },
     ];
 
     for (const check of pageChecks) {

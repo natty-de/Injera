@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { HeaderAuthLink } from "@/components/HeaderAuthLink";
+import { AppHeader } from "@/components/AppHeader";
 import { InjeraIcon } from "@/components/InjeraLogo";
 import { assetPath } from "@/lib/asset";
 import {
@@ -112,26 +112,7 @@ export function StandardHome() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      {/* Clean sticky header — leaves right padding for the global Settings icon */}
-      <header className="sticky top-0 z-30 border-b border-foreground/12 bg-background/88 backdrop-blur-md">
-        <div className="mx-auto flex h-18 max-w-7xl items-center justify-between gap-4 pl-5 pr-20 sm:pl-8">
-          <Link href="/" className="inline-flex shrink-0 items-center gap-2.5">
-            <InjeraIcon className="h-8 w-8" />
-            <span className="text-xl font-semibold tracking-tight">Injera</span>
-          </Link>
-
-          <nav
-            aria-label="Main navigation"
-            className="hidden items-center gap-7 text-sm font-medium md:flex"
-          >
-            <a href="#top" className="hover:opacity-75 transition-opacity">
-              Home
-            </a>
-          </nav>
-
-          <HeaderAuthLink />
-        </div>
-      </header>
+      <AppHeader />
 
       <main id="top" className="flex-1">
         {/* Full-bleed Photographic Hero */}

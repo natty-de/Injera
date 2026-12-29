@@ -72,6 +72,7 @@ import {
   getCategoryLabel,
   validateListingInput,
 } from "../src/lib/listings.ts";
+import { ORDER_STATUS_META, PAYMENT_METHOD_META } from "../src/lib/orders.ts";
 
 beforeEach(() => {
   mockStorage.clear();
@@ -222,6 +223,11 @@ describe("listing helpers & validation", () => {
       neighborhood: "Peckham",
       price: 12,
       unit: "pack of 10",
+      stock_qty: 10,
+      sku: "INJ-01",
+      origin: "Ethiopia",
+      ingredients: "Teff flour, water",
+      freshness_note: "Best within 3 days",
       fulfillment: "both" as const,
       schedule: "Fridays",
       contact_app: "WhatsApp" as const,
@@ -233,6 +239,21 @@ describe("listing helpers & validation", () => {
     assert.ok(validateListingInput({ ...valid, title: "A" }));
     assert.ok(validateListingInput({ ...valid, city: "" }));
     assert.ok(validateListingInput({ ...valid, price: 0 }));
+    assert.ok(validateListingInput({ ...valid, stock_qty: -1 }));
+    assert.ok(validateListingInput({ ...valid, stock_qty: 1.5 }));
     assert.ok(validateListingInput({ ...valid, unit: "" }));
+  });
+});
+
+describe("order metadata", () => {
+  it("exposes clear payment method and order status labels", () => {
+    assert.equal(PAYMENT_METHOD_META["bank-transfer"].label, "Bank transfer");
+    assert.equal(PAYMENT_METHOD_META["cash-on-pickup"].label, "Cash on pickup");
+    assert.equal(PAYMENT_METHOD_META["card-demo"].label, "Card (coming soon)");
+    assert.equal(ORDER_STATUS_META.pending, "Pending");
+    assert.equal(ORDER_STATUS_META.confirmed, "Confirmed");
+    assert.equal(ORDER_STATUS_META.ready, "Ready");
+    assert.equal(ORDER_STATUS_META.completed, "Completed");
+    assert.equal(ORDER_STATUS_META.cancelled, "Cancelled");
   });
 });

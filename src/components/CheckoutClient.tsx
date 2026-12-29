@@ -1,0 +1,461 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AppHeader } from "@/components/AppHeader";
+import { InjeraIcon } from "@/components/InjeraLogo";
+import { getSessionUser, subscribeToAuthChanges, type SessionUser } from "@/lib/auth";
+import { useCart, type CartEntry } from "@/lib/cart";
+import { formatListingPrice, getCategoryFallbackImage, type ListingRegion } from "@/lib/listings";
+import {
+  fetchBuyerOrders,
+  ORDER_STATUS_META,
+  PAYMENT_METHOD_META,
+  placeOrderForSeller,
+  type OrderRecord,
+  type PaymentMethod,
+} from "@/lib/orders";
+
+interface SellerCartGroup {
+  seller_id: string;
+  seller_name: string;
+  region: ListingRegion;
+  entries: CartEntry[];
+  subtotal: number;
+}
+
+export function CheckoutClient() {
+  const { items, updateQty, removeItem, clearSeller, showToast } = useCart();
+
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [tab, setTab] = useState<"cart" | "orders">("cart");
+
+  const [fulfillmentBySeller, setFulfillmentBySeller] = useState<
+    Record<string, "pickup" | "delivery">
+  >({});
+  const [addressBySeller, setAddressBySeller] = useState<Record<string, string>>({});
+  const [paymentBySeller, setPaymentBySeller] = useState<Record<string, PaymentMethod>>({});
+  const [noteBySeller, setNoteBySeller] = useState<Record<string, string>>({});
+  const [placingSeller, setPlacingSeller] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const loadOrders = useCallback(async (buyerId: string) => {
+    const list = await fetchBuyerOrders(buyerId);
+    setOrders(list);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void getSessionUser().then((sessionUser) => {
+      if (!active) return;
+      setUser(sessionUser);
+      setAuthReady(true);
+      if (sessionUser) void loadOrders(sessionUser.id);
+    });
+
+    const unsubscribe = subscribeToAuthChanges((sessionUser) => {
+      if (!active) return;
+      setUser(sessionUser);
+      setAuthReady(true);
+      if (sessionUser) void loadOrders(sessionUser.id);
+      else setOrders([]);
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [loadOrders]);
+
+  const groups = useMemo<SellerCartGroup[]>(() => {
+    const map = new Map<string, SellerCartGroup>();
+    for (const entry of items) {
+      let g = map.get(entry.seller_id);
+      if (!g) {
+        g = {
+          seller_id: entry.seller_id,
+          seller_name: entry.seller_name,
+          region: entry.region,
+          entries: [],
+          subtotal: 0,
+        };
+        map.set(entry.seller_id, g);
+      }
+      g.entries.push(entry);
+      g.subtotal += entry.price * entry.quantity;
+    }
+    return Array.from(map.values());
+  }, [items]);
+
+  async function handleCheckoutSeller(group: SellerCartGroup) {
+    if (!user) {
+      setError("Please sign in to place an order.");
+      return;
+    }
+    setError("");
+    setNotice("");
+    setPlacingSeller(group.seller_id);
+
+    try {
+      const result = await placeOrderForSeller({
+        buyerId: user.id,
+        sellerId: group.seller_id,
+        region: group.region,
+        fulfillment: fulfillmentBySeller[group.seller_id] ?? "pickup",
+        deliveryAddress: addressBySeller[group.seller_id] ?? "",
+        paymentMethod: paymentBySeller[group.seller_id] ?? "bank-transfer",
+        note: noteBySeller[group.seller_id] ?? "",
+        items: group.entries.map((e) => ({
+          listing_id: e.listing_id,
+          title: e.title,
+          unit: e.unit,
+          unit_price: e.price,
+          quantity: e.quantity,
+        })),
+      });
+
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+
+      clearSeller(group.seller_id);
+      setOrders((prev) => [result.order, ...prev]);
+      setNotice(`Order placed with ${group.seller_name}!`);
+      showToast("Order placed!");
+      if (groups.length === 1) setTab("orders");
+    } finally {
+      setPlacingSeller(null);
+    }
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <AppHeader />
+
+      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">
+              Checkout
+            </p>
+            <h1 className="mt-1 text-3xl font-bold tracking-tight">Cart &amp; Orders</h1>
+          </div>
+          <Link
+            href="/shop"
+            className="text-sm font-semibold underline underline-offset-4 hover:opacity-75"
+          >
+            ← Continue shopping
+          </Link>
+        </div>
+
+        <div className="mt-6 flex items-center gap-2 border-b border-foreground/12 pb-3">
+          <button
+            type="button"
+            onClick={() => setTab("cart")}
+            className={`rounded-full px-4 py-1.5 text-sm font-semibold cursor-pointer ${
+              tab === "cart" ? "bg-foreground text-background" : "text-foreground/70"
+            }`}
+          >
+            Cart ({items.reduce((s, i) => s + i.quantity, 0)})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("orders")}
+            className={`rounded-full px-4 py-1.5 text-sm font-semibold cursor-pointer ${
+              tab === "orders" ? "bg-foreground text-background" : "text-foreground/70"
+            }`}
+          >
+            My Orders ({orders.length})
+          </button>
+        </div>
+
+        {notice && (
+          <p className="mt-5 rounded-2xl border border-accent/40 bg-accent/12 px-4 py-3 text-sm font-semibold">
+            {notice}
+          </p>
+        )}
+        {error && (
+          <p className="mt-5 rounded-2xl border border-accent/40 bg-accent/12 px-4 py-3 text-sm font-semibold">
+            {error}
+          </p>
+        )}
+
+        {tab === "cart" ? (
+          groups.length === 0 ? (
+            <div className="mt-8 rounded-[2rem] border border-dashed border-foreground/22 bg-surface px-6 py-16 text-center">
+              <div className="mx-auto inline-flex items-center justify-center">
+                <InjeraIcon className="h-12 w-12" />
+              </div>
+              <h2 className="mt-4 text-xl font-bold">Your cart is empty</h2>
+              <p className="mt-2 text-sm text-foreground/70">
+                Add items from any seller&apos;s shop to check out.
+              </p>
+              <Link
+                href="/shop"
+                className="mt-6 inline-flex rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-accent-ink hover:opacity-90"
+              >
+                Browse Shop
+              </Link>
+            </div>
+          ) : (
+            <div className="mt-6 space-y-6">
+              {groups.map((group) => {
+                const fulfillment = fulfillmentBySeller[group.seller_id] ?? "pickup";
+                const paymentMethod = paymentBySeller[group.seller_id] ?? "bank-transfer";
+                return (
+                  <section
+                    key={group.seller_id}
+                    className="rounded-3xl border border-foreground/12 bg-surface p-6"
+                  >
+                    <div className="flex items-center justify-between border-b border-foreground/12 pb-3">
+                      <h2 className="text-lg font-bold">{group.seller_name}</h2>
+                      <span className="rounded-full bg-background px-3 py-1 font-mono text-xs font-bold">
+                        {group.region}
+                      </span>
+                    </div>
+
+                    <ul className="divide-y divide-foreground/10">
+                      {group.entries.map((entry) => (
+                        <li
+                          key={entry.listing_id}
+                          className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={entry.image_url || getCategoryFallbackImage(entry.category)}
+                              alt={entry.title}
+                              className="h-16 w-20 shrink-0 rounded-xl object-cover"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-bold">{entry.title}</p>
+                              <p className="text-xs text-foreground/65">
+                                {formatListingPrice(entry.price, entry.region)} · {entry.unit}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-3 sm:justify-end">
+                            <div className="inline-flex items-center gap-2 rounded-full border border-foreground/15 bg-background px-2 py-0.5 text-xs">
+                              <button
+                                type="button"
+                                onClick={() => updateQty(entry.listing_id, entry.quantity - 1)}
+                                className="h-6 w-6 rounded-full font-bold hover:bg-surface cursor-pointer"
+                              >
+                                −
+                              </button>
+                              <span className="min-w-4 text-center font-semibold">
+                                {entry.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => updateQty(entry.listing_id, entry.quantity + 1)}
+                                className="h-6 w-6 rounded-full font-bold hover:bg-surface cursor-pointer"
+                              >
+                                +
+                              </button>
+                            </div>
+                            <span className="min-w-20 text-right text-sm font-bold">
+                              {formatListingPrice(entry.price * entry.quantity, entry.region)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => removeItem(entry.listing_id)}
+                              className="text-xs text-foreground/60 hover:text-foreground cursor-pointer"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+
+                    {/* Fulfillment & Payment */}
+                    <div className="mt-4 grid gap-4 border-t border-foreground/12 pt-4 sm:grid-cols-2">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-foreground/65">
+                          Handover
+                        </p>
+                        <div className="mt-2 grid grid-cols-2 gap-2">
+                          {(["pickup", "delivery"] as const).map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() =>
+                                setFulfillmentBySeller((p) => ({
+                                  ...p,
+                                  [group.seller_id]: m,
+                                }))
+                              }
+                              className={`rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer ${
+                                fulfillment === m
+                                  ? "border-accent bg-accent text-accent-ink"
+                                  : "border-foreground/15 bg-background"
+                              }`}
+                            >
+                              {m === "pickup" ? "Local pickup" : "Delivery"}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold uppercase tracking-wider text-foreground/65">
+                          Payment method
+                        </label>
+                        <select
+                          value={paymentMethod}
+                          onChange={(e) =>
+                            setPaymentBySeller((p) => ({
+                              ...p,
+                              [group.seller_id]: e.target.value as PaymentMethod,
+                            }))
+                          }
+                          className="mt-2 w-full rounded-xl border border-foreground/20 bg-background px-3 py-2 text-xs font-semibold focus:border-accent focus:outline-none"
+                        >
+                          {(Object.keys(PAYMENT_METHOD_META) as PaymentMethod[]).map((pm) => (
+                            <option key={pm} value={pm}>
+                              {PAYMENT_METHOD_META[pm].label}
+                            </option>
+                          ))}
+                        </select>
+                        <p className="mt-1 text-[11px] text-foreground/60">
+                          {PAYMENT_METHOD_META[paymentMethod].note}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        value={addressBySeller[group.seller_id] ?? ""}
+                        onChange={(e) =>
+                          setAddressBySeller((p) => ({
+                            ...p,
+                            [group.seller_id]: e.target.value,
+                          }))
+                        }
+                        placeholder={
+                          fulfillment === "pickup"
+                            ? "Preferred pickup time / station"
+                            : "Delivery address & postcode"
+                        }
+                        className="rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={noteBySeller[group.seller_id] ?? ""}
+                        onChange={(e) =>
+                          setNoteBySeller((p) => ({
+                            ...p,
+                            [group.seller_id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Optional note for seller"
+                        className="rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs text-foreground/60">Order total</p>
+                        <p className="text-2xl font-bold">
+                          {formatListingPrice(group.subtotal, group.region)}
+                        </p>
+                      </div>
+
+                      {!authReady ? null : !user ? (
+                        <Link
+                          href="/login"
+                          className="rounded-full bg-accent px-6 py-3 text-sm font-semibold text-accent-ink hover:opacity-90"
+                        >
+                          Sign in to place order
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={placingSeller === group.seller_id}
+                          onClick={() => void handleCheckoutSeller(group)}
+                          className="rounded-full bg-accent px-6 py-3 text-sm font-semibold text-accent-ink hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                        >
+                          {placingSeller === group.seller_id
+                            ? "Placing order..."
+                            : `Place order with ${group.seller_name}`}
+                        </button>
+                      )}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          )
+        ) : !user ? (
+          <div className="mt-8 rounded-3xl border border-foreground/12 bg-surface p-10 text-center">
+            <p className="text-sm text-foreground/75">Sign in to view your orders.</p>
+            <Link
+              href="/login"
+              className="mt-4 inline-flex rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-accent-ink"
+            >
+              Sign in
+            </Link>
+          </div>
+        ) : orders.length === 0 ? (
+          <div className="mt-8 rounded-[2rem] border border-dashed border-foreground/22 bg-surface p-14 text-center">
+            <h2 className="text-lg font-bold">No orders placed yet</h2>
+            <Link
+              href="/shop"
+              className="mt-4 inline-flex rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-accent-ink"
+            >
+              Visit Shop
+            </Link>
+          </div>
+        ) : (
+          <div className="mt-6 space-y-4">
+            {orders.map((order) => (
+              <article
+                key={order.id}
+                className="rounded-3xl border border-foreground/12 bg-surface p-6"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-foreground/12 pb-3">
+                  <div>
+                    <p className="text-base font-bold">{order.seller_name}</p>
+                    <p className="text-xs text-foreground/65">
+                      {new Date(order.created_at).toLocaleString()} ·{" "}
+                      {order.fulfillment === "pickup" ? "Pickup" : "Delivery"} ·{" "}
+                      {PAYMENT_METHOD_META[order.payment_method].label} (
+                      {order.payment_status})
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-ink">
+                      {ORDER_STATUS_META[order.status]}
+                    </span>
+                    <span className="text-lg font-bold">
+                      {formatListingPrice(order.total, order.region)}
+                    </span>
+                  </div>
+                </div>
+                <ul className="mt-3 space-y-1 text-sm">
+                  {order.items.map((line) => (
+                    <li key={line.id} className="flex justify-between">
+                      <span>
+                        {line.quantity}× {line.title} ({line.unit})
+                      </span>
+                      <span className="font-semibold">
+                        {formatListingPrice(line.unit_price * line.quantity, order.region)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
