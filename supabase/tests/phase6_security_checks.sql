@@ -53,7 +53,7 @@ begin
     insert into public.listing_photos (listing_id, owner_id, url, sort_order)
     values (v_listing, v_seller, 'https://evil.example/fake.jpg', 0);
     raise exception 'FAIL: external photo URL accepted!';
-  exception when check_violation then null;
+  exception when check_violation or insufficient_privilege then null;
   end;
 
   begin

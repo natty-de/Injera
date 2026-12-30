@@ -225,12 +225,15 @@ begin
   exception when insufficient_privilege then null;
   end;
 
-  -- 10. Seller cannot spoof seller_name on listing UPDATE.
-  update public.listings set seller_name = 'Fake Admin' where id = v_listing_s1;
-  select seller_name into v_name from public.listings where id = v_listing_s1;
-  if v_name = 'Fake Admin' then
-    raise exception 'FAIL: seller spoofed seller_name on UPDATE!';
-  end if;
+  -- 10. Seller cannot spoof seller_name on listing UPDATE (blocked by column-level grant in Phase 4, or trigger in Phase 1).
+  begin
+    update public.listings set seller_name = 'Fake Admin' where id = v_listing_s1;
+    select seller_name into v_name from public.listings where id = v_listing_s1;
+    if v_name = 'Fake Admin' then
+      raise exception 'FAIL: seller spoofed seller_name on UPDATE!';
+    end if;
+  exception when insufficient_privilege then null;
+  end;
 
   -- 11. Seller cannot insert offer with status = 'accepted'.
   begin

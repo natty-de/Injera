@@ -95,8 +95,16 @@ class CdpClient {
   async waitFor(expression, label, timeoutMs = 10000) {
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
-      const val = await this.eval(expression);
-      if (val) return val;
+      try {
+        const val = await this.eval(expression);
+        if (val) return val;
+      } catch (err) {
+        // Navigation briefly replaces the document so document.body can be null.
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!msg.includes("Cannot read properties of null") && !msg.includes("Execution context was destroyed")) {
+          throw err;
+        }
+      }
       await new Promise((r) => setTimeout(r, 150));
     }
     throw new Error(`Timed out waiting for: ${label}`);

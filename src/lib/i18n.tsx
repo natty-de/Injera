@@ -103,7 +103,7 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
     "nav.preorders": "ቅድመ-ትዕዛዝ",
     "lang.label": "ቋንቋ",
     // Home
-    "home.collections": "ስብስቦች",
+    "home.collections": "የበዓል ስብስቦች",
     "home.weeklyPreorders": "ሳምንታዊ የእንጀራ ቅድመ-ትዕዛዝ →",
     "home.howItWorks": "እንጀራ እንዴት ይሰራል",
     // Shop
@@ -117,7 +117,7 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
     "shop.sortPriceAsc": "ዋጋ: ዝቅተኛ → ከፍተኛ",
     "shop.sortPriceDesc": "ዋጋ: ከፍተኛ → ዝቅተኛ",
     "shop.addToCart": "+ ወደ ቅርጫት ጨምር",
-    "shop.soldOut": "ተሽጧል",
+    "shop.soldOut": "አልቋል",
     "shop.cartCheckout": "ቅርጫት እና ክፍያ",
     "shop.emptyTitle": "በሱቁ ውስጥ ገና እቃ የለም",
     "shop.noMatch": "ከፍለጋዎ ጋር የሚመሳሰል እቃ የለም",
@@ -126,7 +126,7 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
     // Product
     "product.backToShop": "← ወደ ሱቅ ተመለስ",
     "product.share": "አጋራ",
-    "product.handover": "አቀባበል",
+    "product.handover": "የመረከቢያ መንገድ",
     "product.schedule": "የጊዜ ሰሌዳ",
     "product.origin": "ምንጭ",
     "product.freshness": "ትኩስነት",
@@ -144,7 +144,7 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
     "checkout.tabOrders": "ትዕዛዞቼ",
     "checkout.emptyTitle": "ቅርጫትዎ ባዶ ነው",
     "checkout.goShop": "ወደ ሱቅ ሂድ",
-    "checkout.handover": "አቀባበል",
+    "checkout.handover": "የመረከቢያ መንገድ",
     "checkout.pickup": "በአካል መውሰድ",
     "checkout.delivery": "ማድረስ",
     "checkout.paymentMethod": "የክፍያ ዘዴ",
@@ -157,7 +157,7 @@ const DICTIONARY: Record<Locale, Record<string, string>> = {
     "orders.emptyTitle": "ገና ትዕዛዝ የለም",
     "orders.orderAgain": "እንደገና እዘዝ",
     "orders.cancel": "ሰርዝ",
-    "orders.leaveReview": "አስተያየት ስጥ",
+    "orders.leaveReview": "ግምገማ ስጥ",
   },
 };
 
