@@ -50,6 +50,7 @@ const EMPTY_FORM: ListingFormInput = {
   price: 12,
   unit: "pack of 10",
   stock_qty: 10,
+  max_per_buyer: 50,
   sku: "",
   origin: "",
   ingredients: "",
@@ -95,6 +96,9 @@ export function SellerStudioClient() {
   const [form, setForm] = useState<ListingFormInput>(EMPTY_FORM);
   const [priceInput, setPriceInput] = useState(String(EMPTY_FORM.price));
   const [stockInput, setStockInput] = useState(String(EMPTY_FORM.stock_qty));
+  const [maxPerBuyerInput, setMaxPerBuyerInput] = useState(
+    String(EMPTY_FORM.max_per_buyer)
+  );
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingShop, setSavingShop] = useState(false);
@@ -212,6 +216,7 @@ export function SellerStudioClient() {
     setForm(nextBase);
     setPriceInput(String(nextBase.price));
     setStockInput(String(nextBase.stock_qty));
+    setMaxPerBuyerInput(String(nextBase.max_per_buyer));
     setFormError("");
     setNotice("");
     setTab("form");
@@ -229,6 +234,7 @@ export function SellerStudioClient() {
       price: item.price,
       unit: item.unit,
       stock_qty: item.stock_qty,
+      max_per_buyer: item.max_per_buyer,
       sku: item.sku,
       origin: item.origin,
       ingredients: item.ingredients,
@@ -242,6 +248,7 @@ export function SellerStudioClient() {
     });
     setPriceInput(String(item.price));
     setStockInput(String(item.stock_qty));
+    setMaxPerBuyerInput(String(item.max_per_buyer));
     setFormError("");
     setNotice("");
     setTab("form");
@@ -290,10 +297,12 @@ export function SellerStudioClient() {
 
     const parsedPrice = Number(priceInput);
     const parsedStock = Math.max(0, Math.floor(Number(stockInput)));
+    const parsedMax = Number(maxPerBuyerInput);
     const payload: ListingFormInput = {
       ...form,
       price: Number.isFinite(parsedPrice) ? parsedPrice : 0,
       stock_qty: Number.isFinite(parsedStock) ? parsedStock : 0,
+      max_per_buyer: Number.isFinite(parsedMax) ? parsedMax : 50,
     };
 
     setSaving(true);
@@ -923,6 +932,28 @@ export function SellerStudioClient() {
                         className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
                       />
                     </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="s-max-per-buyer" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                        Max per buyer (1–100)
+                      </label>
+                      <input
+                        id="s-max-per-buyer"
+                        type="number"
+                        required
+                        min="1"
+                        max="100"
+                        step="1"
+                        value={maxPerBuyerInput}
+                        onChange={(e) => setMaxPerBuyerInput(e.target.value)}
+                        className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                    <p className="self-end pb-2.5 text-xs text-foreground/60">
+                      Caps how many units one buyer can hold across active orders (default 50).
+                    </p>
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-2">

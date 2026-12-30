@@ -201,6 +201,8 @@ export function StoreDetailClient() {
                   const inCart =
                     cartItems.find((i) => i.listing_id === item.id)?.quantity ?? 0;
                   const outOfStock = item.stock_qty <= 0;
+                  const maxAllowed = Math.min(item.stock_qty, Math.max(1, item.max_per_buyer || 50));
+                  const atMax = inCart >= maxAllowed && item.stock_qty > 0;
                   return (
                     <article
                       key={item.id}
@@ -240,15 +242,17 @@ export function StoreDetailClient() {
                           {!isSellerOnly && (
                             <button
                               type="button"
-                              disabled={outOfStock || inCart >= item.stock_qty}
+                              disabled={outOfStock || atMax}
                               onClick={() => addItem(item, 1)}
                               className="rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink disabled:opacity-40 cursor-pointer"
                             >
                               {outOfStock
                                 ? "Sold out"
-                                : inCart > 0
-                                  ? `+ Add (${inCart})`
-                                  : "+ Add"}
+                                : atMax
+                                  ? `Max (${inCart})`
+                                  : inCart > 0
+                                    ? `+ Add (${inCart})`
+                                    : "+ Add"}
                             </button>
                           )}
                         </div>

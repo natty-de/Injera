@@ -194,6 +194,12 @@ export function ProductDetailClient() {
                     <dd className="mt-0.5 font-semibold">{item.origin}</dd>
                   </div>
                 )}
+                <div>
+                  <dt className="text-foreground/55">Order limit</dt>
+                  <dd className="mt-0.5 font-semibold">
+                    Max {item.max_per_buyer} per buyer
+                  </dd>
+                </div>
                 {item.freshness_note && (
                   <div>
                     <dt className="text-foreground/55">Freshness</dt>
@@ -228,14 +234,19 @@ export function ProductDetailClient() {
                 <div className="mt-6 flex flex-wrap gap-3">
                   <button
                     type="button"
-                    disabled={item.stock_qty <= 0 || inCart >= item.stock_qty}
+                    disabled={
+                      item.stock_qty <= 0 ||
+                      inCart >= Math.min(item.stock_qty, item.max_per_buyer)
+                    }
                     onClick={() => addItem(item, 1)}
                     className="flex-1 rounded-full bg-accent px-6 py-3 text-sm font-semibold text-accent-ink hover:opacity-90 disabled:opacity-45 cursor-pointer"
                   >
                     {item.stock_qty <= 0
                       ? "Sold out"
-                      : inCart >= item.stock_qty
-                        ? `Max in cart (${inCart})`
+                      : inCart >= Math.min(item.stock_qty, item.max_per_buyer)
+                        ? item.max_per_buyer < item.stock_qty
+                          ? `Limit reached (${item.max_per_buyer} max)`
+                          : `Max in cart (${inCart})`
                         : inCart > 0
                           ? `Add another (${inCart} in cart)`
                           : "Add to cart"}

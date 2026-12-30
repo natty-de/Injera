@@ -344,7 +344,8 @@ export function ShopClient() {
                   const inCart = qtyInCart(item.id);
                   const outOfStock = item.stock_qty <= 0;
                   const canDrag = !isSellerOnly && !outOfStock;
-                  const atMax = inCart >= item.stock_qty && item.stock_qty > 0;
+                  const maxAllowed = Math.min(item.stock_qty, Math.max(1, item.max_per_buyer || 50));
+                  const atMax = inCart >= maxAllowed && item.stock_qty > 0;
                   return (
                     <article
                       key={item.id}

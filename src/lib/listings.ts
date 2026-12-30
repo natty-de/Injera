@@ -20,6 +20,7 @@ export interface ListingRecord {
   price: number;
   unit: string;
   stock_qty: number;
+  max_per_buyer: number;
   sku: string;
   origin: string;
   ingredients: string;
@@ -44,6 +45,7 @@ export interface ListingFormInput {
   price: number;
   unit: string;
   stock_qty: number;
+  max_per_buyer: number;
   sku: string;
   origin: string;
   ingredients: string;
@@ -176,6 +178,9 @@ export function validateListingInput(input: ListingFormInput): string | null {
   if (!Number.isInteger(input.stock_qty) || input.stock_qty < 0) {
     return "Stock quantity must be 0 or a positive whole number.";
   }
+  if (!Number.isInteger(input.max_per_buyer) || input.max_per_buyer < 1 || input.max_per_buyer > 100) {
+    return "Max per buyer must be a whole number between 1 and 100.";
+  }
   if (input.unit.trim().length < 1) {
     return "Please specify a unit (e.g., pack of 10, 500g, each).";
   }
@@ -203,6 +208,9 @@ function normalizeRow(row: Record<string, unknown>): ListingRecord {
     ...(row as unknown as ListingRecord),
     price: Number(row.price ?? 0),
     stock_qty: Number(row.stock_qty ?? 0),
+    max_per_buyer: Number.isFinite(Number(row.max_per_buyer))
+      ? Math.max(1, Math.min(100, Math.floor(Number(row.max_per_buyer))))
+      : 50,
     sku: String(row.sku ?? ""),
     origin: String(row.origin ?? ""),
     ingredients: String(row.ingredients ?? ""),
@@ -321,6 +329,7 @@ export async function createListing(
       price: input.price,
       unit: input.unit.trim(),
       stock_qty: input.stock_qty,
+      max_per_buyer: input.max_per_buyer,
       sku: input.sku.trim(),
       origin: input.origin.trim(),
       ingredients: input.ingredients.trim(),
@@ -358,6 +367,9 @@ export async function updateListing(
   if (input.price !== undefined) patch.price = input.price;
   if (input.unit !== undefined) patch.unit = input.unit.trim();
   if (input.stock_qty !== undefined) patch.stock_qty = Math.max(0, Math.floor(input.stock_qty));
+  if (input.max_per_buyer !== undefined) {
+    patch.max_per_buyer = Math.max(1, Math.min(100, Math.floor(input.max_per_buyer)));
+  }
   if (input.sku !== undefined) patch.sku = input.sku.trim();
   if (input.origin !== undefined) patch.origin = input.origin.trim();
   if (input.ingredients !== undefined) patch.ingredients = input.ingredients.trim();

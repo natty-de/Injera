@@ -19,9 +19,11 @@ export function SideCart({ listings, onCloseMobile }: SideCartProps) {
   const { items, itemCount, addItem, updateQty, removeItem, clearAll } = useCart();
   const [dragActive, setDragActive] = useState(false);
 
-  const stockById = useMemo(() => {
+  const limitsById = useMemo(() => {
     const map = new Map<string, number>();
-    for (const row of listings) map.set(row.id, row.stock_qty);
+    for (const row of listings) {
+      map.set(row.id, Math.min(row.stock_qty, Math.max(1, row.max_per_buyer || 50)));
+    }
     return map;
   }, [listings]);
 
@@ -158,8 +160,10 @@ export function SideCart({ listings, onCloseMobile }: SideCartProps) {
 
               <ul className="space-y-2.5">
                 {group.entries.map((entry) => {
-                  const maxStock = stockById.get(entry.listing_id) ?? entry.stock_qty ?? 99;
-                  const atMax = maxStock > 0 && entry.quantity >= maxStock;
+                  const maxAllowed =
+                    limitsById.get(entry.listing_id) ??
+                    Math.min(entry.stock_qty, Math.max(1, entry.max_per_buyer || 50));
+                  const atMax = maxAllowed > 0 && entry.quantity >= maxAllowed;
                   return (
                     <li key={entry.listing_id} className="flex items-start gap-2.5 text-xs">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -190,7 +194,7 @@ export function SideCart({ listings, onCloseMobile }: SideCartProps) {
                               type="button"
                               disabled={atMax}
                               aria-label={`Increase quantity of ${entry.title}`}
-                              onClick={() => updateQty(entry.listing_id, entry.quantity + 1, maxStock)}
+                              onClick={() => updateQty(entry.listing_id, entry.quantity + 1, maxAllowed)}
                               className="h-5 w-5 rounded-full hover:bg-surface font-bold disabled:opacity-35 cursor-pointer"
                             >
                               +

@@ -233,6 +233,7 @@ describe("listing helpers & validation", () => {
       price: 12,
       unit: "pack of 10",
       stock_qty: 10,
+      max_per_buyer: 50,
       sku: "INJ-01",
       origin: "Ethiopia",
       ingredients: "Teff flour, water",
@@ -250,6 +251,12 @@ describe("listing helpers & validation", () => {
     assert.ok(validateListingInput({ ...valid, price: 0 }));
     assert.ok(validateListingInput({ ...valid, stock_qty: -1 }));
     assert.ok(validateListingInput({ ...valid, stock_qty: 1.5 }));
+    assert.equal(validateListingInput({ ...valid, max_per_buyer: 1 }), null);
+    assert.equal(validateListingInput({ ...valid, max_per_buyer: 50 }), null);
+    assert.equal(validateListingInput({ ...valid, max_per_buyer: 100 }), null);
+    assert.ok(validateListingInput({ ...valid, max_per_buyer: 0 }));
+    assert.ok(validateListingInput({ ...valid, max_per_buyer: 101 }));
+    assert.ok(validateListingInput({ ...valid, max_per_buyer: 2.5 }));
     assert.ok(validateListingInput({ ...valid, unit: "" }));
   });
 });

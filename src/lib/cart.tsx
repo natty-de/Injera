@@ -27,6 +27,7 @@ export interface CartEntry {
   category: ListingRecord["category"];
   fulfillment: ListingFulfillment;
   stock_qty: number;
+  max_per_buyer: number;
   quantity: number;
 }
 
@@ -68,10 +69,16 @@ export function clearStoredCart() {
   }
 }
 
-export function clampQuantityToStock(requested: number, stockQty: number): number {
-  if (!Number.isFinite(stockQty) || stockQty <= 0) return 0;
+export function getEffectiveMaxQty(stockQty: number, maxPerBuyer: number): number {
+  const safeStock = Number.isFinite(stockQty) ? Math.max(0, Math.floor(stockQty)) : 0;
+  const safeLimit = Number.isFinite(maxPerBuyer) ? Math.max(1, Math.floor(maxPerBuyer)) : 50;
+  return Math.min(safeStock, safeLimit);
+}
+
+export function clampQuantityToStock(requested: number, maxAllowed: number): number {
+  if (!Number.isFinite(maxAllowed) || maxAllowed <= 0) return 0;
   if (!Number.isFinite(requested) || requested <= 0) return 0;
-  return Math.min(Math.floor(requested), Math.floor(stockQty));
+  return Math.min(Math.floor(requested), Math.floor(maxAllowed));
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
@@ -98,6 +105,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
               stock_qty: Number.isFinite(Number(entry.stock_qty))
                 ? Number(entry.stock_qty)
                 : 99,
+              max_per_buyer: Number.isFinite(Number(entry.max_per_buyer))
+                ? Math.max(1, Math.min(100, Number(entry.max_per_buyer)))
+                : 50,
             })) as CartEntry[];
           setItems(normalized);
         }
@@ -136,9 +146,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
       }
 
       let hitCap = false;
+      const limit = Math.max(1, listing.max_per_buyer || 50);
+      const maxQty = getEffectiveMaxQty(listing.stock_qty, limit);
       setItems((prev) => {
         const existing = prev.find((i) => i.listing_id === listing.id);
-        const maxQty = listing.stock_qty;
         const target = (existing?.quantity ?? 0) + quantity;
         const capped = clampQuantityToStock(target, maxQty);
         if (target > maxQty) hitCap = true;
@@ -155,6 +166,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
                     image_url: listing.image_url,
                     fulfillment: listing.fulfillment,
                     stock_qty: listing.stock_qty,
+                    max_per_buyer: limit,
                     quantity: capped,
                   }
                 : i
@@ -173,6 +185,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
                 category: listing.category,
                 fulfillment: listing.fulfillment,
                 stock_qty: listing.stock_qty,
+                max_per_buyer: limit,
                 quantity: capped,
               },
             ];
@@ -181,7 +194,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
       });
       showToast(
         hitCap
-          ? `Max stock (${listing.stock_qty}) reached for "${listing.title}"`
+          ? limit < listing.stock_qty
+            ? `Limit reached: max ${limit} per buyer for "${listing.title}"`
+            : `Max stock (${listing.stock_qty}) reached for "${listing.title}"`
           : `Added "${listing.title}" to cart`
       );
     },
@@ -194,7 +209,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const next = prev.flatMap((item) => {
           if (item.listing_id !== listingId) return [item];
           if (quantity <= 0) return [];
-          const cap = maxStock ?? item.stock_qty;
+          const cap = maxStock ?? getEffectiveMaxQty(item.stock_qty, item.max_per_buyer);
           const clamped = cap > 0 ? clampQuantityToStock(quantity, cap) : quantity;
           return clamped <= 0 ? [] : [{ ...item, quantity: clamped }];
         });
@@ -243,9 +258,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
         if (live.price !== entry.price) {
           priceChangedTitles.push(live.title);
         }
-        const cappedQty = clampQuantityToStock(entry.quantity, live.stock_qty);
+        const limit = Math.max(1, live.max_per_buyer || 50);
+        const maxAllowed = getEffectiveMaxQty(live.stock_qty, limit);
+        const cappedQty = clampQuantityToStock(entry.quantity, maxAllowed);
         if (cappedQty < entry.quantity) {
-          cappedTitles.push(`${live.title} (${cappedQty} left)`);
+          cappedTitles.push(
+            limit < live.stock_qty
+              ? `${live.title} (max ${limit} per buyer)`
+              : `${live.title} (${cappedQty} left)`
+          );
         }
         next.push({
           ...entry,
@@ -258,6 +279,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           category: live.category,
           fulfillment: live.fulfillment,
           stock_qty: live.stock_qty,
+          max_per_buyer: limit,
           quantity: cappedQty,
         });
       }

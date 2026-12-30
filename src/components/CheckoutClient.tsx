@@ -310,7 +310,11 @@ export function CheckoutClient() {
 
                     <ul className="divide-y divide-foreground/10">
                       {group.entries.map((entry) => {
-                        const atMax = entry.stock_qty > 0 && entry.quantity >= entry.stock_qty;
+                        const maxAllowed = Math.min(
+                          entry.stock_qty,
+                          Math.max(1, entry.max_per_buyer || 50)
+                        );
+                        const atMax = maxAllowed > 0 && entry.quantity >= maxAllowed;
                         return (
                           <li
                             key={entry.listing_id}
@@ -328,6 +332,9 @@ export function CheckoutClient() {
                                 <p className="text-xs text-foreground/65">
                                   {formatListingPrice(entry.price, entry.region)} · {entry.unit} ·{" "}
                                   {entry.stock_qty} in stock
+                                  {entry.max_per_buyer < entry.stock_qty
+                                    ? ` · max ${entry.max_per_buyer}/buyer`
+                                    : ""}
                                 </p>
                               </div>
                             </div>
@@ -348,7 +355,7 @@ export function CheckoutClient() {
                                   type="button"
                                   disabled={atMax}
                                   onClick={() =>
-                                    updateQty(entry.listing_id, entry.quantity + 1, entry.stock_qty)
+                                    updateQty(entry.listing_id, entry.quantity + 1, maxAllowed)
                                   }
                                   className="h-6 w-6 rounded-full font-bold hover:bg-surface disabled:opacity-35 cursor-pointer"
                                 >

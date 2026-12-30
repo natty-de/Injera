@@ -2,7 +2,7 @@
 -- NOTE: New migration — do NOT modify older migrations. Review before applying to live DB.
 
 alter table public.listings
-  add column if not exists max_per_buyer integer not null default 10
+  add column if not exists max_per_buyer integer not null default 50
     check (max_per_buyer between 1 and 100);
 
 -- Re-declare place_order with identical signature and Phase 1 guarantees,
@@ -90,6 +90,9 @@ begin
   loop
     raise exception 'Each order item must have a valid listing_id and a positive whole quantity.' using errcode = '22023';
   end loop;
+
+  -- Serialize pending-order checks per buyer to prevent concurrent hoarding races.
+  perform pg_advisory_xact_lock(hashtext(v_uid::text));
 
   -- Global hoarding guard: max 10 pending orders per buyer across all sellers.
   select count(*) into v_pending_total
