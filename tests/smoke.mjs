@@ -117,6 +117,16 @@ async function main() {
       { path: "/product", mustInclude: ["Open settings"] },
       { path: "/store", mustInclude: ["Open settings"] },
       { path: "/account", mustInclude: ["Open settings"] },
+      { path: "/orders", mustInclude: ["Open settings"] },
+      { path: "/saved", mustInclude: ["Open settings"] },
+      { path: "/my-demands", mustInclude: ["Open settings"] },
+      { path: "/seller/dashboard", mustInclude: ["Open settings"] },
+      { path: "/seller/orders", mustInclude: ["Open settings"] },
+      { path: "/seller/offers", mustInclude: ["Open settings"] },
+      { path: "/admin", mustInclude: ["Open settings"] },
+      { path: "/admin/sellers", mustInclude: ["Open settings"] },
+      { path: "/admin/moderation", mustInclude: ["Open settings"] },
+      { path: "/admin/users", mustInclude: ["Open settings"] },
     ];
 
     for (const check of pageChecks) {

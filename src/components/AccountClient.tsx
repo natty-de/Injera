@@ -15,6 +15,7 @@ import {
   type ProfileDetails,
   type SessionUser,
 } from "@/lib/auth";
+import { submitSellerApplication } from "@/lib/phase4";
 
 export function AccountClient() {
   const [user, setUser] = useState<SessionUser | null>(null);
@@ -36,6 +37,12 @@ export function AccountClient() {
   const [changingPw, setChangingPw] = useState(false);
   const [pwNotice, setPwNotice] = useState("");
   const [pwError, setPwError] = useState("");
+
+  const [appShopName, setAppShopName] = useState("");
+  const [appNote, setAppNote] = useState("");
+  const [applying, setApplying] = useState(false);
+  const [appNotice, setAppNotice] = useState("");
+  const [appError, setAppError] = useState("");
 
   const loadProfile = useCallback(async (userId: string) => {
     setLoadError("");
@@ -334,6 +341,74 @@ export function AccountClient() {
                   className="rounded-full border border-foreground/20 bg-background px-6 py-2.5 text-sm font-semibold hover:border-accent disabled:opacity-60 cursor-pointer"
                 >
                   {changingPw ? "Updating..." : "Update password"}
+                </button>
+              </form>
+            )}
+
+            {user.role === "buyer" && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setAppError("");
+                  setAppNotice("");
+                  setApplying(true);
+                  void submitSellerApplication(user.id, {
+                    shop_name: appShopName,
+                    region,
+                    city: city || (region === "KR" ? "Seoul" : "London"),
+                    contact_app: contactApp,
+                    contact_handle: contactHandle,
+                    note: appNote,
+                  }).then((res) => {
+                    setApplying(false);
+                    if (!res.ok) setAppError(res.error);
+                    else {
+                      setAppShopName("");
+                      setAppNote("");
+                      setAppNotice("Application submitted! An admin will review it shortly.");
+                    }
+                  });
+                }}
+                className="rounded-3xl border border-foreground/12 bg-surface p-6 space-y-4"
+              >
+                <div>
+                  <h2 className="text-lg font-bold">Become a seller</h2>
+                  <p className="mt-1 text-xs text-foreground/65">
+                    Apply to open your own shop. An admin approves seller applications.
+                  </p>
+                </div>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={appShopName}
+                  onChange={(e) => setAppShopName(e.target.value)}
+                  placeholder="Proposed shop name"
+                  className="w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                />
+                <textarea
+                  rows={2}
+                  value={appNote}
+                  onChange={(e) => setAppNote(e.target.value)}
+                  placeholder="What do you plan to sell? (optional)"
+                  className="w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                />
+                {appNotice && (
+                  <p className="rounded-xl border border-accent/40 bg-accent/12 px-3 py-2 text-xs font-semibold">
+                    {appNotice}
+                  </p>
+                )}
+                {appError && (
+                  <p className="rounded-xl border border-accent/40 bg-accent/12 px-3 py-2 text-xs font-semibold">
+                    {appError}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={applying}
+                  className="rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-accent-ink hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                >
+                  {applying ? "Submitting..." : "Submit application"}
                 </button>
               </form>
             )}

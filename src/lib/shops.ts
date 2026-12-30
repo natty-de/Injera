@@ -14,11 +14,16 @@ export interface ShopRecord {
   delivery_note: string;
   contact_app: ListingContactApp;
   contact_handle: string;
+  is_verified?: boolean;
+  verified_at?: string | null;
   created_at: string;
   updated_at: string;
 }
 
-export type ShopFormInput = Omit<ShopRecord, "owner_id" | "created_at" | "updated_at">;
+export type ShopFormInput = Omit<
+  ShopRecord,
+  "owner_id" | "is_verified" | "verified_at" | "created_at" | "updated_at"
+>;
 
 export async function fetchAllShops(): Promise<
   { ok: true; shops: ShopRecord[] } | { ok: false; error: string }

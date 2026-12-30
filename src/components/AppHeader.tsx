@@ -61,9 +61,14 @@ export function AppHeader() {
             </Link>
 
             {isSeller && (
-              <Link href="/seller" className={navClass("/seller")}>
-                My Shop
-              </Link>
+              <>
+                <Link href="/seller/dashboard" className={navClass("/seller/dashboard")}>
+                  Dashboard
+                </Link>
+                <Link href="/seller" className={navClass("/seller")}>
+                  My Shop
+                </Link>
+              </>
             )}
 
             {isBuyer && (
@@ -91,9 +96,26 @@ export function AppHeader() {
               </Link>
             )}
 
+            {user?.role === "buyer" && (
+              <>
+                <Link href="/orders" className={navClass("/orders")}>
+                  Orders
+                </Link>
+                <Link href="/saved" className={navClass("/saved")}>
+                  Saved
+                </Link>
+              </>
+            )}
+
             {isSignedIn && (
               <Link href="/demands" className={navClass("/demands")}>
                 Demands
+              </Link>
+            )}
+
+            {user?.role === "admin" && (
+              <Link href="/admin" className={navClass("/admin")}>
+                Admin
               </Link>
             )}
           </nav>

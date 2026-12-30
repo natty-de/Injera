@@ -15,6 +15,7 @@ import {
   getCategoryLabel,
   type ListingRecord,
 } from "@/lib/listings";
+import { fetchSavedItemIds, toggleSavedItem } from "@/lib/phase4";
 
 export function ProductDetailClient() {
   const searchParams = useSearchParams();
@@ -25,6 +26,7 @@ export function ProductDetailClient() {
   const [item, setItem] = useState<ListingRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
 
   const isSellerOnly = user?.role === "seller";
 
@@ -49,7 +51,13 @@ export function ProductDetailClient() {
   useEffect(() => {
     let active = true;
     void getSessionUser().then((u) => {
-      if (active) setUser(u);
+      if (!active) return;
+      setUser(u);
+      if (u && id) {
+        void fetchSavedItemIds(u.id).then((res) => {
+          if (active && res.ok) setSaved(res.ids.includes(id));
+        });
+      }
     });
     const unsub = subscribeToAuthChanges((u) => {
       if (active) setUser(u);
@@ -58,7 +66,7 @@ export function ProductDetailClient() {
       active = false;
       unsub();
     };
-  }, []);
+  }, [id]);
 
   useEffect(() => {
     const t = window.setTimeout(() => void loadItem(), 0);
@@ -257,6 +265,23 @@ export function ProductDetailClient() {
                   >
                     View Cart
                   </Link>
+                  {user && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void toggleSavedItem(user.id, item.id, saved).then((r) => {
+                          if (!r.ok) showToast(r.error);
+                          else {
+                            setSaved(r.saved);
+                            showToast(r.saved ? "Saved item!" : "Removed from saved");
+                          }
+                        })
+                      }
+                      className="rounded-full border border-foreground/20 bg-background px-5 py-3 text-sm font-semibold hover:border-accent cursor-pointer"
+                    >
+                      {saved ? "Saved ★" : "Save ☆"}
+                    </button>
+                  )}
                 </div>
               )}
             </div>

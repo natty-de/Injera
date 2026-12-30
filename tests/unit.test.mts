@@ -74,6 +74,7 @@ import {
   validateListingInput,
 } from "../src/lib/listings.ts";
 import { ORDER_STATUS_META, PAYMENT_METHOD_META } from "../src/lib/orders.ts";
+import { friendlyPhase4Error, isMissingPhase4Schema } from "../src/lib/phase4.ts";
 
 beforeEach(() => {
   mockStorage.clear();
@@ -271,5 +272,17 @@ describe("order metadata", () => {
     assert.equal(ORDER_STATUS_META.ready, "Ready");
     assert.equal(ORDER_STATUS_META.completed, "Completed");
     assert.equal(ORDER_STATUS_META.cancelled, "Cancelled");
+  });
+});
+
+describe("phase 4 schema guard", () => {
+  it("detects unapplied migration errors cleanly without crashing", () => {
+    assert.equal(isMissingPhase4Schema("Could not find the table 'public.saved_items' in the schema cache"), true);
+    assert.equal(isMissingPhase4Schema("function public.admin_get_dashboard_counts() does not exist"), true);
+    assert.equal(isMissingPhase4Schema("Invalid password"), false);
+    assert.match(
+      friendlyPhase4Error("relation public.reports does not exist"),
+      /Phase 4 database migration/i
+    );
   });
 });

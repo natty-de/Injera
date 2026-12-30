@@ -430,6 +430,34 @@ async function main() {
     );
     console.log("OK E2E 8: Phase 3 basics (/forgot-password, /reset-password, /account, /product, /store, 404)");
 
+    // ---------------------------------------------------------
+    // 7. Phase 4 role gates (buyer, seller, admin)
+    // ---------------------------------------------------------
+    await cdp.send("Page.navigate", { url: `${BASE_URL}/orders` });
+    await cdp.waitFor(
+      `document.body.innerText.includes('Sign in to view your orders')`,
+      "/orders shows auth gate"
+    );
+
+    await cdp.send("Page.navigate", { url: `${BASE_URL}/saved` });
+    await cdp.waitFor(
+      `document.body.innerText.includes('Sign in to view Saved items')`,
+      "/saved shows auth gate"
+    );
+
+    await cdp.send("Page.navigate", { url: `${BASE_URL}/seller/dashboard` });
+    await cdp.waitFor(
+      `document.body.innerText.includes('Sign in to view Seller Dashboard')`,
+      "/seller/dashboard shows auth gate"
+    );
+
+    await cdp.send("Page.navigate", { url: `${BASE_URL}/admin` });
+    await cdp.waitFor(
+      `document.body.innerText.includes('Admin sign-in required')`,
+      "/admin shows admin gate"
+    );
+    console.log("OK E2E 9: Phase 4 role gates (/orders, /saved, /seller/dashboard, /admin)");
+
     assert.deepEqual(pageErrors, [], `Uncaught page errors: ${pageErrors.join("; ")}`);
     assert.deepEqual(failedRequests, [], `Failed network requests: ${failedRequests.join("; ")}`);
     if (consoleErrors.length > 0) {

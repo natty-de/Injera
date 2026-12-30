@@ -105,6 +105,7 @@ export function SellerStudioClient() {
   const [formError, setFormError] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmCancelOrder, setConfirmCancelOrder] = useState<OrderRecord | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -347,6 +348,65 @@ export function SellerStudioClient() {
     setListings((prev) => prev.map((row) => (row.id === item.id ? result.listing : row)));
   }
 
+  async function handleDuplicateListing(item: ListingRecord) {
+    if (!user) return;
+    setErrorBanner("");
+    const result = await createListing(user.id, {
+      title: `${item.title} (Copy)`.slice(0, 120),
+      description: item.description,
+      category: item.category,
+      region: item.region,
+      city: item.city,
+      neighborhood: item.neighborhood,
+      price: item.price,
+      unit: item.unit,
+      stock_qty: item.stock_qty,
+      max_per_buyer: item.max_per_buyer,
+      sku: item.sku,
+      origin: item.origin,
+      ingredients: item.ingredients,
+      freshness_note: item.freshness_note,
+      fulfillment: item.fulfillment,
+      schedule: item.schedule,
+      contact_app: item.contact_app,
+      contact_handle: item.contact_handle,
+      image_url: item.image_url,
+      status: "draft",
+    });
+    if (!result.ok) {
+      setErrorBanner(result.error);
+      return;
+    }
+    setListings((prev) => [result.listing, ...prev]);
+    setNotice(`Duplicated "${item.title}" as a draft.`);
+  }
+
+  async function handleBulkStatus(targetStatus: "active" | "paused") {
+    const targets = visibleListings.filter((l) => l.status !== targetStatus);
+    if (targets.length === 0) return;
+    setBulkBusy(true);
+    setErrorBanner("");
+    try {
+      const updated = new Map<string, ListingRecord>();
+      for (const item of targets) {
+        const res = await updateListing(item.id, { status: targetStatus });
+        if (!res.ok) {
+          setErrorBanner(res.error);
+          break;
+        }
+        updated.set(item.id, res.listing);
+      }
+      if (updated.size > 0) {
+        setListings((prev) => prev.map((row) => updated.get(row.id) ?? row));
+        setNotice(
+          `Updated ${updated.size} item(s) to ${targetStatus === "active" ? "active" : "paused"}.`
+        );
+      }
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   async function handleQuickStatus(item: ListingRecord, nextStatus: ListingStatus) {
     setErrorBanner("");
     const result = await updateListing(item.id, { status: nextStatus });
@@ -482,10 +542,22 @@ export function SellerStudioClient() {
               </div>
               <div className="flex flex-wrap gap-2">
                 <Link
-                  href="/demands"
+                  href="/seller/dashboard"
                   className="rounded-full border border-foreground/20 bg-surface px-4 py-2.5 text-sm font-semibold hover:border-accent"
                 >
-                  View buyer demands
+                  Dashboard
+                </Link>
+                <Link
+                  href="/seller/orders"
+                  className="rounded-full border border-foreground/20 bg-surface px-4 py-2.5 text-sm font-semibold hover:border-accent"
+                >
+                  Orders
+                </Link>
+                <Link
+                  href="/seller/offers"
+                  className="rounded-full border border-foreground/20 bg-surface px-4 py-2.5 text-sm font-semibold hover:border-accent"
+                >
+                  Offers
                 </Link>
                 <button
                   type="button"
@@ -594,6 +666,27 @@ export function SellerStudioClient() {
                       {st === "ALL" ? `All (${listings.length})` : `${STATUS_META[st].label} (${counts[st]})`}
                     </button>
                   ))}
+
+                  {visibleListings.length > 0 && (
+                    <div className="ml-auto flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        disabled={bulkBusy}
+                        onClick={() => void handleBulkStatus("active")}
+                        className="rounded-full border border-foreground/20 bg-surface px-3 py-1 text-xs font-semibold hover:border-accent disabled:opacity-50 cursor-pointer"
+                      >
+                        Activate all
+                      </button>
+                      <button
+                        type="button"
+                        disabled={bulkBusy}
+                        onClick={() => void handleBulkStatus("paused")}
+                        className="rounded-full border border-foreground/20 bg-surface px-3 py-1 text-xs font-semibold hover:border-accent disabled:opacity-50 cursor-pointer"
+                      >
+                        Pause all
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {loadingData ? (
@@ -698,6 +791,13 @@ export function SellerStudioClient() {
                               className="rounded-full border border-foreground/20 bg-background px-3 py-1 text-xs font-semibold hover:border-accent cursor-pointer"
                             >
                               Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDuplicateListing(item)}
+                              className="rounded-full border border-foreground/20 bg-background px-3 py-1 text-xs font-semibold hover:border-accent cursor-pointer"
+                            >
+                              Duplicate
                             </button>
                             {item.status !== "active" ? (
                               <button

@@ -31,6 +31,8 @@ export interface ListingRecord {
   contact_handle: string;
   image_url: string | null;
   status: ListingStatus;
+  is_hidden?: boolean;
+  hidden_reason?: string;
   created_at: string;
   updated_at: string;
 }

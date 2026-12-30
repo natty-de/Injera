@@ -16,6 +16,7 @@ import {
   type ListingRecord,
 } from "@/lib/listings";
 import { fetchShopByOwnerId, type ShopRecord } from "@/lib/shops";
+import { fetchFollowedShopIds, toggleFollowedShop } from "@/lib/phase4";
 
 export function StoreDetailClient() {
   const searchParams = useSearchParams();
@@ -27,6 +28,7 @@ export function StoreDetailClient() {
   const [listings, setListings] = useState<ListingRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [following, setFollowing] = useState(false);
 
   const isSellerOnly = user?.role === "seller";
 
@@ -55,7 +57,13 @@ export function StoreDetailClient() {
   useEffect(() => {
     let active = true;
     void getSessionUser().then((u) => {
-      if (active) setUser(u);
+      if (!active) return;
+      setUser(u);
+      if (u && sellerId) {
+        void fetchFollowedShopIds(u.id).then((res) => {
+          if (active && res.ok) setFollowing(res.ids.includes(sellerId));
+        });
+      }
     });
     const unsub = subscribeToAuthChanges((u) => {
       if (active) setUser(u);
@@ -64,7 +72,7 @@ export function StoreDetailClient() {
       active = false;
       unsub();
     };
-  }, []);
+  }, [sellerId]);
 
   useEffect(() => {
     const t = window.setTimeout(() => void loadStore(), 0);
@@ -140,7 +148,29 @@ export function StoreDetailClient() {
               </p>
               <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">
                 {storeName}
+                {shop?.is_verified && (
+                  <span className="ml-2 inline-flex align-middle rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-ink">
+                    Verified
+                  </span>
+                )}
               </h1>
+              {user && sellerId && user.id !== sellerId && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void toggleFollowedShop(user.id, sellerId, following).then((r) => {
+                      if (!r.ok) showToast(r.error);
+                      else {
+                        setFollowing(r.followed);
+                        showToast(r.followed ? `Following ${storeName}` : "Unfollowed shop");
+                      }
+                    })
+                  }
+                  className="mt-3 rounded-full border border-foreground/20 bg-background px-4 py-1.5 text-xs font-semibold hover:border-accent cursor-pointer"
+                >
+                  {following ? "Following ✓" : "+ Follow shop"}
+                </button>
+              )}
               {shop?.tagline && (
                 <p className="mt-2 text-base font-medium text-foreground/80">
                   {shop.tagline}

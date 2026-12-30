@@ -23,6 +23,8 @@ export interface DemandRecord {
   needed_by: string;
   fulfillment: ListingFulfillment;
   status: DemandStatus;
+  is_hidden?: boolean;
+  hidden_reason?: string;
   created_at: string;
   updated_at: string;
 }
