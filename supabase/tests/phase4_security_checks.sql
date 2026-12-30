@@ -97,7 +97,20 @@ begin
   exception when insufficient_privilege then null;
   end;
 
+  -- 1b. Anon can read active seller's shop and listing cleanly (no permission denied on profiles).
+  perform set_config('role', 'anon', true);
+  perform set_config('request.jwt.claims', json_build_object('role', 'anon')::text, true);
+  select count(*) into v_cnt from public.shops where owner_id = v_seller2;
+  if v_cnt < 1 then
+    raise exception 'FAIL: anon could not read active seller shop!';
+  end if;
+  select count(*) into v_cnt from public.listings where id = v_listing2;
+  if v_cnt < 1 then
+    raise exception 'FAIL: anon could not read active seller listing!';
+  end if;
+
   -- Valid pending offers from seller1 (active) & seller2 (on hidden demand).
+  perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', json_build_object('sub', v_seller, 'role', 'authenticated')::text, true);
   insert into public.shops (owner_id, shop_name, region, city)
   values (v_seller, 'Seller One Shop', 'UK', 'London')

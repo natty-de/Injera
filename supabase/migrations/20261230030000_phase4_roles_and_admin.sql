@@ -199,13 +199,21 @@ create policy "Sellers and admins can create own shop"
   );
 
 drop policy if exists "Anyone can view shops" on public.shops;
-create policy "Anyone can view shops"
+drop policy if exists "Anyone can view active shops" on public.shops;
+create policy "Anyone can view active shops"
   on public.shops for select
   to anon, authenticated
   using (
     private.is_active_user(owner_id)
     or (select auth.uid()) = owner_id
-    or exists (
+  );
+
+drop policy if exists "Admins can view all shops" on public.shops;
+create policy "Admins can view all shops"
+  on public.shops for select
+  to authenticated
+  using (
+    exists (
       select 1 from public.profiles p
       where p.id = (select auth.uid()) and p.role = 'admin'
     )
