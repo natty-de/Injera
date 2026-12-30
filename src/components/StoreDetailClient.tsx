@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
+import { ContactSellerButtons } from "@/components/ContactSellerButtons";
 import { InjeraIcon } from "@/components/InjeraLogo";
+import { ReportButton } from "@/components/ReportButton";
 import { getSessionUser, subscribeToAuthChanges, type SessionUser } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
 import {
@@ -17,6 +19,7 @@ import {
 } from "@/lib/listings";
 import { fetchShopByOwnerId, type ShopRecord } from "@/lib/shops";
 import { fetchFollowedShopIds, toggleFollowedShop } from "@/lib/phase4";
+import { fetchSellerReviews, replyToReview, type ReviewRecord } from "@/lib/phase5";
 
 export function StoreDetailClient() {
   const searchParams = useSearchParams();
@@ -29,6 +32,10 @@ export function StoreDetailClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [following, setFollowing] = useState(false);
+  const [reviews, setReviews] = useState<ReviewRecord[]>([]);
+  const [reviewsMissing, setReviewsMissing] = useState(false);
+  const [replyingId, setReplyingId] = useState<string | null>(null);
+  const [replyDraft, setReplyDraft] = useState("");
 
   const isSellerOnly = user?.role === "seller";
 
@@ -39,9 +46,10 @@ export function StoreDetailClient() {
     }
     setLoading(true);
     setError("");
-    const [shopRes, listingsRes] = await Promise.all([
+    const [shopRes, listingsRes, revRes] = await Promise.all([
       fetchShopByOwnerId(sellerId),
       fetchActiveListings(),
+      fetchSellerReviews(sellerId),
     ]);
     if (!listingsRes.ok) {
       setError(listingsRes.error);
@@ -51,6 +59,8 @@ export function StoreDetailClient() {
     setListings(listingsRes.listings.filter((l) => l.seller_id === sellerId));
     if (shopRes.ok) setShop(shopRes.shop);
     else setError(shopRes.error);
+    if (revRes.ok) setReviews(revRes.reviews);
+    else if (revRes.missing) setReviewsMissing(true);
     setLoading(false);
   }, [sellerId]);
 
@@ -154,23 +164,33 @@ export function StoreDetailClient() {
                   </span>
                 )}
               </h1>
-              {user && sellerId && user.id !== sellerId && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    void toggleFollowedShop(user.id, sellerId, following).then((r) => {
-                      if (!r.ok) showToast(r.error);
-                      else {
-                        setFollowing(r.followed);
-                        showToast(r.followed ? `Following ${storeName}` : "Unfollowed shop");
-                      }
-                    })
-                  }
-                  className="mt-3 rounded-full border border-foreground/20 bg-background px-4 py-1.5 text-xs font-semibold hover:border-accent cursor-pointer"
-                >
-                  {following ? "Following ✓" : "+ Follow shop"}
-                </button>
-              )}
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                {user && sellerId && user.id !== sellerId && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void toggleFollowedShop(user.id, sellerId, following).then((r) => {
+                        if (!r.ok) showToast(r.error);
+                        else {
+                          setFollowing(r.followed);
+                          showToast(r.followed ? `Following ${storeName}` : "Unfollowed shop");
+                        }
+                      })
+                    }
+                    className="rounded-full border border-foreground/20 bg-background px-4 py-1.5 text-xs font-semibold hover:border-accent cursor-pointer"
+                  >
+                    {following ? "Following ✓" : "+ Follow shop"}
+                  </button>
+                )}
+                <ContactSellerButtons
+                  app={shop?.contact_app ?? listings[0]?.contact_app ?? "WhatsApp"}
+                  handle={shop?.contact_handle || listings[0]?.contact_handle || ""}
+                  message={`Hi ${storeName}! I found your shop on Injera.`}
+                />
+                {sellerId && (
+                  <ReportButton userId={user?.id ?? null} targetType="shop" targetId={sellerId} />
+                )}
+              </div>
               {shop?.tagline && (
                 <p className="mt-2 text-base font-medium text-foreground/80">
                   {shop.tagline}
@@ -291,6 +311,83 @@ export function StoreDetailClient() {
                   );
                 })}
               </div>
+            )}
+
+            {!reviewsMissing && (
+              <section className="mt-10">
+                <h2 className="text-xl font-bold tracking-tight">
+                  Reviews ({reviews.length})
+                </h2>
+                {reviews.length === 0 ? (
+                  <p className="mt-3 rounded-3xl border border-dashed border-foreground/20 bg-surface p-8 text-sm text-foreground/65">
+                    No reviews yet. Completed orders can leave a review.
+                  </p>
+                ) : (
+                  <div className="mt-4 space-y-4">
+                    {reviews.map((rev) => (
+                      <article key={rev.id} className="rounded-3xl border border-foreground/12 bg-surface p-5 text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-accent">
+                            {"★".repeat(rev.rating)}{"☆".repeat(5 - rev.rating)}
+                          </span>
+                          <span className="text-xs text-foreground/55">
+                            {new Date(rev.created_at).toLocaleDateString()}
+                          </span>
+                        </div>
+                        {rev.comment && <p className="mt-2 text-foreground/85">{rev.comment}</p>}
+                        {rev.seller_reply && (
+                          <div className="mt-3 rounded-2xl border border-foreground/10 bg-background px-4 py-2.5 text-xs">
+                            <p className="font-bold text-accent">Seller reply</p>
+                            <p className="mt-0.5 text-foreground/80">{rev.seller_reply}</p>
+                          </div>
+                        )}
+                        {user?.id === rev.seller_id && !rev.seller_reply && (
+                          replyingId === rev.id ? (
+                            <div className="mt-3 flex gap-2">
+                              <input
+                                type="text"
+                                value={replyDraft}
+                                onChange={(e) => setReplyDraft(e.target.value)}
+                                placeholder="Write a public reply..."
+                                className="flex-1 rounded-full border border-foreground/20 bg-background px-4 py-1.5 text-xs"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void replyToReview(rev.id, replyDraft).then((r) => {
+                                    if (!r.ok) showToast(r.error);
+                                    else {
+                                      setReviews((prev) =>
+                                        prev.map((x) => (x.id === rev.id ? r.review : x))
+                                      );
+                                      setReplyingId(null);
+                                      setReplyDraft("");
+                                    }
+                                  })
+                                }
+                                className="rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink cursor-pointer"
+                              >
+                                Post
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReplyingId(rev.id);
+                                setReplyDraft("");
+                              }}
+                              className="mt-3 text-xs font-semibold text-accent underline underline-offset-4 cursor-pointer"
+                            >
+                              Reply to review
+                            </button>
+                          )
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
             )}
           </>
         )}

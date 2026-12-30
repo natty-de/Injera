@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { InjeraIcon } from "@/components/InjeraLogo";
+import { NotificationBell } from "@/components/NotificationBell";
 import {
   getSessionUser,
   ROLE_META,
@@ -122,6 +123,7 @@ export function AppHeader() {
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          <NotificationBell signedIn={Boolean(user)} />
           {user ? (
             <>
               <Link

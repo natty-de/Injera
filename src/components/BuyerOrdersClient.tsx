@@ -15,6 +15,7 @@ import {
   updateOrderStatus,
   type OrderRecord,
 } from "@/lib/orders";
+import { submitOrderReview } from "@/lib/phase5";
 
 const TIMELINE_STEPS = ["pending", "confirmed", "ready", "completed"] as const;
 
@@ -27,6 +28,10 @@ export function BuyerOrdersClient() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [cancelTarget, setCancelTarget] = useState<OrderRecord | null>(null);
+  const [reviewOrder, setReviewOrder] = useState<OrderRecord | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewBusy, setReviewBusy] = useState(false);
 
   const loadOrders = useCallback(async (buyerId: string) => {
     setLoading(true);
@@ -231,6 +236,19 @@ export function BuyerOrdersClient() {
                   </ul>
 
                   <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-foreground/10 pt-3">
+                    {order.status === "completed" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReviewOrder(order);
+                          setReviewRating(5);
+                          setReviewComment("");
+                        }}
+                        className="rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink cursor-pointer"
+                      >
+                        Leave review
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => void handleOrderAgain(order)}
@@ -264,6 +282,72 @@ export function BuyerOrdersClient() {
         onCancel={() => setCancelTarget(null)}
         onConfirm={() => void confirmCancel()}
       />
+
+      {reviewOrder && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setReviewOrder(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl border border-foreground/15 bg-background p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-lg font-bold">Review {reviewOrder.seller_name}</h2>
+            <div className="mt-3 flex gap-1.5">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setReviewRating(n)}
+                  className={`rounded-full border px-3 py-1 text-sm font-bold cursor-pointer ${
+                    reviewRating >= n
+                      ? "border-accent bg-accent text-accent-ink"
+                      : "border-foreground/20"
+                  }`}
+                >
+                  ★
+                </button>
+              ))}
+            </div>
+            <textarea
+              rows={3}
+              value={reviewComment}
+              onChange={(e) => setReviewComment(e.target.value)}
+              placeholder="How was your order?"
+              className="mt-3 w-full rounded-2xl border border-foreground/20 bg-surface px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReviewOrder(null)}
+                className="rounded-full border border-foreground/20 px-4 py-1.5 text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={reviewBusy}
+                onClick={() => {
+                  setReviewBusy(true);
+                  void submitOrderReview(reviewOrder.id, reviewRating, reviewComment).then((r) => {
+                    setReviewBusy(false);
+                    if (!r.ok) setError(r.error);
+                    else {
+                      setNotice("Review published! Thank you.");
+                      setReviewOrder(null);
+                    }
+                  });
+                }}
+                className="rounded-full bg-accent px-5 py-1.5 text-xs font-semibold text-accent-ink disabled:opacity-50 cursor-pointer"
+              >
+                {reviewBusy ? "Posting..." : "Post review"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

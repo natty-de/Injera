@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { AppHeader } from "@/components/AppHeader";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { InjeraIcon } from "@/components/InjeraLogo";
+import { ReportButton } from "@/components/ReportButton";
 import { getSessionUser, ROLE_META, subscribeToAuthChanges, type SessionUser } from "@/lib/auth";
 import {
   acceptOffer,
@@ -651,6 +652,11 @@ export function DemandsClient() {
                           >
                             Delete demand
                           </button>
+                        )}
+                        {user && demand.buyer_id !== user.id && (
+                          <span className="ml-auto">
+                            <ReportButton userId={user.id} targetType="demand" targetId={demand.id} />
+                          </span>
                         )}
                       </div>
 

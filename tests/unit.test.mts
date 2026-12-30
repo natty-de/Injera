@@ -74,6 +74,7 @@ import {
   validateListingInput,
 } from "../src/lib/listings.ts";
 import { ORDER_STATUS_META, PAYMENT_METHOD_META } from "../src/lib/orders.ts";
+import { buildContactLink } from "../src/lib/contact.ts";
 import { friendlyPhase4Error, isMissingPhase4Schema } from "../src/lib/phase4.ts";
 
 beforeEach(() => {
@@ -272,6 +273,16 @@ describe("order metadata", () => {
     assert.equal(ORDER_STATUS_META.ready, "Ready");
     assert.equal(ORDER_STATUS_META.completed, "Completed");
     assert.equal(ORDER_STATUS_META.cancelled, "Cancelled");
+  });
+});
+
+describe("contact link helper", () => {
+  it("builds safe WhatsApp and Telegram prefill links and returns null for KakaoTalk", () => {
+    const wa = buildContactLink("WhatsApp", "+44 7700 900123", "Hello Injera!");
+    assert.equal(wa, "https://wa.me/447700900123?text=Hello%20Injera!");
+    const tg = buildContactLink("Telegram", "@injera_uk", "Hi!");
+    assert.equal(tg, "https://t.me/injera_uk?text=Hi!");
+    assert.equal(buildContactLink("KakaoTalk", "injera_kr", "Hi"), null);
   });
 });
 

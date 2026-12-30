@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
+import { ContactSellerButtons } from "@/components/ContactSellerButtons";
 import { InjeraIcon } from "@/components/InjeraLogo";
+import { ReportButton } from "@/components/ReportButton";
 import { getSessionUser, subscribeToAuthChanges, type SessionUser } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
 import {
@@ -222,20 +224,24 @@ export function ProductDetailClient() {
                 )}
               </dl>
 
-              <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-foreground/12 bg-background px-4 py-3 text-sm">
-                <div>
-                  <p className="text-[11px] uppercase tracking-wider text-foreground/55">Sold by</p>
-                  <Link
-                    href={`/store?id=${encodeURIComponent(item.seller_id)}`}
-                    className="font-bold underline underline-offset-4 hover:text-accent"
-                  >
-                    {item.seller_name || "Visit shop"}
-                  </Link>
+              <div className="mt-5 space-y-3 rounded-2xl border border-foreground/12 bg-background px-4 py-3 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wider text-foreground/55">Sold by</p>
+                    <Link
+                      href={`/store?id=${encodeURIComponent(item.seller_id)}`}
+                      className="font-bold underline underline-offset-4 hover:text-accent"
+                    >
+                      {item.seller_name || "Visit shop"}
+                    </Link>
+                  </div>
+                  <ReportButton userId={user?.id ?? null} targetType="listing" targetId={item.id} />
                 </div>
-                <span className="text-xs text-foreground/65">
-                  {item.contact_app}
-                  {item.contact_handle ? ` · ${item.contact_handle}` : ""}
-                </span>
+                <ContactSellerButtons
+                  app={item.contact_app}
+                  handle={item.contact_handle}
+                  message={`Hi! I'm interested in "${item.title}" (${formatListingPrice(item.price, item.region)} / ${item.unit}) on Injera.`}
+                />
               </div>
 
               {!isSellerOnly && (
