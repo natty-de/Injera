@@ -459,6 +459,16 @@ async function main() {
     );
     console.log("OK E2E 9: Phase 4 role gates (/orders, /saved, /seller/dashboard, /admin)");
 
+    // ---------------------------------------------------------
+    // 8. Phase 6: /preorders renders cleanly & manifest served
+    // ---------------------------------------------------------
+    await cdp.send("Page.navigate", { url: `${BASE_URL}/preorders` });
+    await cdp.waitFor(
+      `document.body.innerText.includes('Injera Pre-orders')`,
+      "/preorders renders"
+    );
+    console.log("OK E2E 10: /preorders renders cleanly");
+
     assert.deepEqual(pageErrors, [], `Uncaught page errors: ${pageErrors.join("; ")}`);
     assert.deepEqual(failedRequests, [], `Failed network requests: ${failedRequests.join("; ")}`);
     if (consoleErrors.length > 0) {

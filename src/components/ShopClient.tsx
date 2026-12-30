@@ -34,6 +34,29 @@ export function ShopClient() {
   const [region, setRegion] = useState<"ALL" | ListingRegion>("ALL");
   const [category, setCategory] = useState<"ALL" | ListingCategory>("ALL");
   const [selectedSellerId, setSelectedSellerId] = useState<string>("ALL");
+  const [cityFilter, setCityFilter] = useState("");
+  const [sortBy, setSortBy] = useState<"newest" | "price-asc" | "price-desc">("newest");
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      try {
+        const saved = localStorage.getItem("injera-region");
+        if (saved === "UK" || saved === "KR" || saved === "ALL") setRegion(saved);
+      } catch {
+        // Ignore storage errors.
+      }
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  function pickRegion(next: "ALL" | ListingRegion) {
+    setRegion(next);
+    try {
+      localStorage.setItem("injera-region", next);
+    } catch {
+      // Ignore storage errors.
+    }
+  }
 
   const isSellerOnly = user?.role === "seller";
 
@@ -93,19 +116,31 @@ export function ShopClient() {
     [selectedSellerId, shops]
   );
 
+  const cities = useMemo(() => {
+    const set = new Set<string>();
+    for (const row of listings) {
+      if (row.city.trim()) set.add(row.city.trim());
+    }
+    return Array.from(set).sort();
+  }, [listings]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return listings.filter((item) => {
+    const list = listings.filter((item) => {
       if (selectedSellerId !== "ALL" && item.seller_id !== selectedSellerId) return false;
       if (region !== "ALL" && item.region !== region) return false;
       if (category !== "ALL" && item.category !== category) return false;
+      if (cityFilter && item.city.trim().toLowerCase() !== cityFilter.toLowerCase()) return false;
       if (q) {
         const text = `${item.title} ${item.description} ${item.ingredients} ${item.origin} ${item.city} ${item.seller_name}`.toLowerCase();
         if (!text.includes(q)) return false;
       }
       return true;
     });
-  }, [listings, selectedSellerId, region, category, query]);
+    if (sortBy === "price-asc") return [...list].sort((a, b) => a.price - b.price);
+    if (sortBy === "price-desc") return [...list].sort((a, b) => b.price - a.price);
+    return list;
+  }, [listings, selectedSellerId, region, category, cityFilter, query, sortBy]);
 
   const qtyInCart = (listingId: string) =>
     cartItems.find((i) => i.listing_id === listingId)?.quantity ?? 0;
@@ -217,7 +252,7 @@ export function ShopClient() {
                 <button
                   key={r}
                   type="button"
-                  onClick={() => setRegion(r)}
+                  onClick={() => pickRegion(r)}
                   className={`rounded-full px-3.5 py-1.5 cursor-pointer ${
                     region === r ? "bg-foreground text-background" : "text-foreground/70"
                   }`}
@@ -254,6 +289,33 @@ export function ShopClient() {
                 {cat.label}
               </button>
             ))}
+
+            {cities.length > 0 && (
+              <select
+                aria-label="Filter by city"
+                value={cityFilter}
+                onChange={(e) => setCityFilter(e.target.value)}
+                className="rounded-full border border-foreground/20 bg-background px-3.5 py-1 text-xs font-semibold focus:border-accent focus:outline-none cursor-pointer"
+              >
+                <option value="">All cities</option>
+                {cities.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <select
+              aria-label="Sort items"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as "newest" | "price-asc" | "price-desc")}
+              className="rounded-full border border-foreground/20 bg-background px-3.5 py-1 text-xs font-semibold focus:border-accent focus:outline-none cursor-pointer"
+            >
+              <option value="newest">Newest</option>
+              <option value="price-asc">Price: Low → High</option>
+              <option value="price-desc">Price: High → Low</option>
+            </select>
 
             {sellersWithItems.length > 0 && (
               <select

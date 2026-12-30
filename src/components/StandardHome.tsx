@@ -129,6 +129,32 @@ export function StandardHome() {
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <AppHeader />
 
+      {/* Seasonal holiday collections & weekly injera pre-orders */}
+      <div className="border-b border-foreground/10 bg-surface/65">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs sm:px-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold uppercase tracking-wider text-accent">
+              Collections
+            </span>
+            {["Enkutatash", "Genna", "Timkat", "Fasika"].map((h) => (
+              <Link
+                key={h}
+                href="/shop"
+                className="rounded-full border border-foreground/15 bg-background px-2.5 py-0.5 font-medium hover:border-accent"
+              >
+                {h}
+              </Link>
+            ))}
+          </div>
+          <Link
+            href="/preorders"
+            className="font-semibold text-accent underline underline-offset-4 hover:opacity-80"
+          >
+            Weekly Injera Pre-orders →
+          </Link>
+        </div>
+      </div>
+
       <main id="top" className="flex-1">
         {/* Full-bleed Photographic Hero */}
         <section className="relative overflow-hidden">

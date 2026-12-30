@@ -35,6 +35,7 @@ import {
   type OrderRecord,
   type OrderStatus,
 } from "@/lib/orders";
+import { compressImageFile } from "@/lib/image-compress";
 import { fetchMyShop, upsertMyShop, type ShopFormInput } from "@/lib/shops";
 
 type StudioTab = "inventory" | "form" | "orders" | "shop";
@@ -278,7 +279,8 @@ export function SellerStudioClient() {
     setFormError("");
     setUploading(true);
     try {
-      const result = await uploadListingImage(user.id, file);
+      const compressed = await compressImageFile(file);
+      const result = await uploadListingImage(user.id, compressed);
       if (!result.ok) {
         setFormError(result.error);
         return;

@@ -1,0 +1,17 @@
+{
+  "name": "Injera — Ethiopian Diaspora Marketplace",
+  "short_name": "Injera",
+  "description": "Fresh injera, spices, and traditional Ethiopian goods across the UK and South Korea.",
+  "start_url": "./home",
+  "display": "standalone",
+  "background_color": "#FBF8F3",
+  "theme_color": "#B84422",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

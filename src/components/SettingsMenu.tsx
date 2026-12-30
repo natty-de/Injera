@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/lib/i18n";
 import {
   DEFAULT_PALETTE,
   getEffectiveTheme,
@@ -22,6 +23,7 @@ const COLOR_FIELDS: { key: keyof ModePalette; label: string; hint: string }[] = 
 ];
 
 export function SettingsMenu() {
+  const { locale, setLocale, t } = useI18n();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<ThemeMode>("light");
   const [editingMode, setEditingMode] = useState<ThemeMode>("light");
@@ -240,6 +242,30 @@ export function SettingsMenu() {
                 </svg>
                 Dark
               </button>
+            </div>
+          </div>
+
+          {/* Language switch (English / Amharic) */}
+          <div className="mt-4 border-t border-foreground/12 pt-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-foreground/65">
+              {t("lang.label")}
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-1.5 rounded-xl border border-foreground/15 p-1">
+              {(["en", "am"] as const).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLocale(code)}
+                  aria-pressed={locale === code}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    locale === code
+                      ? "bg-foreground text-background"
+                      : "text-foreground/75 hover:bg-foreground/8 hover:text-foreground"
+                  }`}
+                >
+                  {code === "en" ? "English" : "አማርኛ"}
+                </button>
+              ))}
             </div>
           </div>
 

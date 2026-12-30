@@ -13,10 +13,12 @@ import {
   type SessionUser,
 } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
+import { useI18n } from "@/lib/i18n";
 
 export function AppHeader() {
   const pathname = usePathname();
   const { itemCount } = useCart();
+  const { t } = useI18n();
   const [user, setUser] = useState<SessionUser | null>(null);
 
   useEffect(() => {
@@ -58,16 +60,20 @@ export function AppHeader() {
 
           <nav aria-label="Main navigation" className="flex items-center gap-1 overflow-x-auto">
             <Link href="/home" className={navClass("/home")}>
-              Home
+              {t("nav.home")}
+            </Link>
+
+            <Link href="/preorders" className={`hidden sm:inline-flex ${navClass("/preorders")}`}>
+              {t("nav.preorders")}
             </Link>
 
             {isSeller && (
               <>
                 <Link href="/seller/dashboard" className={navClass("/seller/dashboard")}>
-                  Dashboard
+                  {t("nav.dashboard")}
                 </Link>
                 <Link href="/seller" className={navClass("/seller")}>
-                  My Shop
+                  {t("nav.myShop")}
                 </Link>
               </>
             )}
@@ -88,7 +94,7 @@ export function AppHeader() {
                   <circle cx="19" cy="21" r="1" />
                   <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
                 </svg>
-                <span>Shop</span>
+                <span>{t("nav.shop")}</span>
                 {itemCount > 0 && (
                   <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-bold text-accent-ink">
                     {itemCount}
@@ -100,23 +106,23 @@ export function AppHeader() {
             {user?.role === "buyer" && (
               <>
                 <Link href="/orders" className={navClass("/orders")}>
-                  Orders
+                  {t("nav.orders")}
                 </Link>
                 <Link href="/saved" className={navClass("/saved")}>
-                  Saved
+                  {t("nav.saved")}
                 </Link>
               </>
             )}
 
             {isSignedIn && (
               <Link href="/demands" className={navClass("/demands")}>
-                Demands
+                {t("nav.demands")}
               </Link>
             )}
 
             {user?.role === "admin" && (
               <Link href="/admin" className={navClass("/admin")}>
-                Admin
+                {t("nav.admin")}
               </Link>
             )}
           </nav>

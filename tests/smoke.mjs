@@ -35,10 +35,10 @@ function checkStaticAssets() {
     path.join(ROOT, "src/components/AppHeader.tsx"),
     "utf8"
   );
-  assert.ok(headerTsx.includes("Home"), "AppHeader missing Home link");
-  assert.ok(headerTsx.includes("My Shop"), "AppHeader missing My Shop link");
-  assert.ok(headerTsx.includes("Shop"), "AppHeader missing Shop link");
-  assert.ok(headerTsx.includes("Demands"), "AppHeader missing Demands link");
+  assert.ok(headerTsx.includes('nav.home'), "AppHeader missing nav.home link");
+  assert.ok(headerTsx.includes('nav.myShop'), "AppHeader missing nav.myShop link");
+  assert.ok(headerTsx.includes('nav.shop'), "AppHeader missing nav.shop link");
+  assert.ok(headerTsx.includes('nav.demands'), "AppHeader missing nav.demands link");
   assert.ok(headerTsx.includes("Sign in"), "AppHeader missing Sign in link");
   assert.ok(!headerTsx.includes("Categories"), "AppHeader should not contain Categories link");
   assert.ok(!headerTsx.includes("Marketplace"), "AppHeader should not contain Marketplace link");
@@ -127,6 +127,7 @@ async function main() {
       { path: "/admin/sellers", mustInclude: ["Open settings"] },
       { path: "/admin/moderation", mustInclude: ["Open settings"] },
       { path: "/admin/users", mustInclude: ["Open settings"] },
+      { path: "/preorders", mustInclude: ["Open settings", "Injera Pre-orders"] },
     ];
 
     for (const check of pageChecks) {
