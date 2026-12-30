@@ -139,7 +139,6 @@ export async function signUpWithEmail(params: {
   name: string;
   email: string;
   password: string;
-  role: SignupRole;
 }): Promise<{ ok: true; email: string; needsVerification: boolean } | { ok: false; error: string }> {
   const validationError = validateSignupInput(params);
   if (validationError) return { ok: false, error: validationError };
@@ -153,7 +152,6 @@ export async function signUpWithEmail(params: {
   }
 
   const email = params.email.trim().toLowerCase();
-  const safeRole: SignupRole = params.role === "seller" ? "seller" : "buyer";
 
   const { data, error } = await client.auth.signUp({
     email,
@@ -162,8 +160,7 @@ export async function signUpWithEmail(params: {
       emailRedirectTo: getRedirectUrl(),
       data: {
         full_name: params.name.trim(),
-        // Server trigger in private.handle_new_user() strictly validates this (never allows admin).
-        requested_role: safeRole,
+        // All new sign-ups start as Buyer. Sellers apply through /account.
       },
     },
   });

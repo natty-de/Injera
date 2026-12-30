@@ -8,22 +8,17 @@ import { InjeraIcon } from "@/components/InjeraLogo";
 import { assetPath } from "@/lib/asset";
 import {
   resendVerificationEmail,
-  ROLE_META,
   signInWithEmail,
   signInWithGoogle,
   signUpWithEmail,
-  type SignupRole,
 } from "@/lib/auth";
 import { isSupabaseConfigured } from "@/lib/supabase";
 
 type AuthMode = "signin" | "signup";
 
-const SIGNUP_ROLES: SignupRole[] = ["buyer", "seller"];
-
 export function AuthPageClient() {
   const router = useRouter();
   const [mode, setMode] = useState<AuthMode>("signin");
-  const [role, setRole] = useState<SignupRole>("buyer");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -55,7 +50,6 @@ export function AuthPageClient() {
           name,
           email,
           password,
-          role,
         });
         if (!result.ok) {
           setError(result.error);
@@ -318,40 +312,9 @@ export function AuthPageClient() {
               <form onSubmit={handleSubmit} className="space-y-4">
                 {mode === "signup" && (
                   <>
-                    {/* Role selector (Buyer or Seller; Admin is invite-only server-side) */}
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-foreground/70">
-                        Account type
-                      </p>
-                      <div className="mt-2 grid grid-cols-2 gap-2.5">
-                        {SIGNUP_ROLES.map((r) => {
-                          const active = role === r;
-                          return (
-                            <button
-                              key={r}
-                              type="button"
-                              onClick={() => setRole(r)}
-                              aria-pressed={active}
-                              className={`rounded-2xl border p-3 text-left transition-colors cursor-pointer ${
-                                active
-                                  ? "border-accent bg-accent/15"
-                                  : "border-foreground/15 bg-background hover:border-foreground/35"
-                              }`}
-                            >
-                              <p className="text-xs font-bold text-foreground">
-                                {ROLE_META[r].label}
-                              </p>
-                              <p className="mt-1 text-[11px] leading-snug text-foreground/65">
-                                {ROLE_META[r].description}
-                              </p>
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <p className="mt-2 text-[11px] text-foreground/60">
-                        Admin accounts are invite-only and assigned on the server.
-                      </p>
-                    </div>
+                    <p className="rounded-2xl border border-foreground/12 bg-background px-4 py-2.5 text-xs text-foreground/72">
+                      All new accounts start as <span className="font-semibold text-foreground">Buyer</span>. Want to sell? Apply anytime from your Account page. Admin accounts are invite-only.
+                    </p>
 
                     <div>
                       <label
@@ -446,7 +409,7 @@ export function AuthPageClient() {
                     ? "Please wait..."
                     : mode === "signin"
                       ? "Sign in"
-                      : `Create ${ROLE_META[role].label} account`}
+                      : "Create account"}
                 </button>
               </form>
 

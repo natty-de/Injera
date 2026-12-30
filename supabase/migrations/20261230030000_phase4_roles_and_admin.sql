@@ -78,8 +78,38 @@ as $$
   );
 $$;
 
-revoke execute on function private.is_active_user(uuid) from public, anon;
-grant execute on function private.is_active_user(uuid) to authenticated;
+-- Every new sign-up (email or Google) starts as buyer.
+-- Existing sellers and admins keep their current role.
+create or replace function private.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.profiles (id, full_name, role)
+  values (
+    new.id,
+    coalesce(
+      nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''),
+      nullif(trim(new.raw_user_meta_data ->> 'name'), ''),
+      split_part(coalesce(new.email, 'member'), '@', 1)
+    ),
+    'buyer'
+  )
+  on conflict (id) do nothing;
+
+  return new;
+end;
+$$;
+
+revoke execute on function private.handle_new_user() from public, anon;
+
+-- Allow RLS policies on public tables to evaluate private.is_active_user() for anon & authenticated.
+-- Note: `private` schema is NOT exposed via PostgREST RPC.
+grant usage on schema private to anon, authenticated;
+revoke execute on function private.is_active_user(uuid) from public;
+grant execute on function private.is_active_user(uuid) to anon, authenticated;
 
 create or replace function private.require_admin()
 returns uuid
@@ -119,7 +149,21 @@ drop policy if exists "Anyone can view active listings" on public.listings;
 create policy "Anyone can view active listings"
   on public.listings for select
   to anon, authenticated
-  using (status = 'active' and is_hidden = false);
+  using (
+    status = 'active'
+    and is_hidden = false
+    and private.is_active_user(seller_id)
+  );
+
+drop policy if exists "Sellers can delete own listings" on public.listings;
+create policy "Sellers can delete own listings"
+  on public.listings for delete
+  to authenticated
+  using (
+    (select auth.uid()) = seller_id
+    and is_hidden = false
+    and private.is_active_user((select auth.uid()))
+  );
 
 drop policy if exists "Sellers and admins can create own listings" on public.listings;
 create policy "Sellers and admins can create own listings"
@@ -151,6 +195,19 @@ create policy "Sellers and admins can create own shop"
     and exists (
       select 1 from public.profiles p
       where p.id = (select auth.uid()) and p.role in ('seller', 'admin')
+    )
+  );
+
+drop policy if exists "Anyone can view shops" on public.shops;
+create policy "Anyone can view shops"
+  on public.shops for select
+  to anon, authenticated
+  using (
+    private.is_active_user(owner_id)
+    or (select auth.uid()) = owner_id
+    or exists (
+      select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.role = 'admin'
     )
   );
 
@@ -193,6 +250,48 @@ create policy "Owners can update own demands"
   to authenticated
   using ((select auth.uid()) = buyer_id and private.is_active_user((select auth.uid())))
   with check ((select auth.uid()) = buyer_id and private.is_active_user((select auth.uid())));
+
+drop policy if exists "Owners can delete own demands" on public.demands;
+create policy "Owners can delete own demands"
+  on public.demands for delete
+  to authenticated
+  using (
+    (select auth.uid()) = buyer_id
+    and is_hidden = false
+    and private.is_active_user((select auth.uid()))
+  );
+
+drop policy if exists "Parties can view demand offers" on public.demand_offers;
+create policy "Parties can view demand offers"
+  on public.demand_offers for select
+  to authenticated
+  using (
+    (select auth.uid()) = seller_id
+    or (
+      private.is_active_user(seller_id)
+      and exists (
+        select 1 from public.demands d
+        where d.id = demand_offers.demand_id
+          and d.buyer_id = (select auth.uid())
+      )
+    )
+    or exists (
+      select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.role = 'admin'
+    )
+  );
+
+drop policy if exists "Sellers can withdraw own offers" on public.demand_offers;
+create policy "Sellers can withdraw own offers"
+  on public.demand_offers for delete
+  to authenticated
+  using (
+    ((select auth.uid()) = seller_id and private.is_active_user((select auth.uid())))
+    or exists (
+      select 1 from public.profiles p
+      where p.id = (select auth.uid()) and p.role = 'admin'
+    )
+  );
 
 drop policy if exists "Sellers and admins can create offers" on public.demand_offers;
 create policy "Sellers and admins can create offers"
@@ -371,6 +470,10 @@ begin
 
   if v_seller_id = v_uid then
     raise exception 'You cannot order your own listings.' using errcode = '42501';
+  end if;
+
+  if not private.is_active_user(v_seller_id) then
+    raise exception 'This seller is currently unavailable.' using errcode = '42501';
   end if;
 
   select count(*) into v_pending_for_seller
@@ -642,11 +745,17 @@ begin
   if v_demand.status <> 'open' then
     raise exception 'This demand is no longer open.' using errcode = '22023';
   end if;
+  if v_demand.is_hidden then
+    raise exception 'This demand has been hidden by moderation.' using errcode = '22023';
+  end if;
 
   perform 1 from public.demand_offers o where o.demand_id = v_demand_id order by o.id for update;
   select * into v_offer from public.demand_offers o where o.id = p_offer_id;
   if v_offer.status <> 'pending' then
     raise exception 'This offer is no longer pending.' using errcode = '22023';
+  end if;
+  if not private.is_active_user(v_offer.seller_id) then
+    raise exception 'This seller is currently unavailable.' using errcode = '42501';
   end if;
 
   update public.demand_offers set status = 'declined'
@@ -702,6 +811,9 @@ begin
   if v_demand.status <> 'open' then
     raise exception 'This demand is no longer open.' using errcode = '22023';
   end if;
+  if v_demand.is_hidden then
+    raise exception 'This demand has been hidden by moderation.' using errcode = '22023';
+  end if;
 
   select * into v_offer from public.demand_offers o where o.id = p_offer_id for update;
   if v_offer.status <> 'pending' then
@@ -731,11 +843,19 @@ alter table public.saved_items enable row level security;
 revoke all on public.saved_items from anon, authenticated;
 grant select, insert, delete on public.saved_items to authenticated;
 
-create policy "Users manage own saved items"
-  on public.saved_items for all
+drop policy if exists "Users manage own saved items" on public.saved_items;
+create policy "Users view own saved items"
+  on public.saved_items for select
   to authenticated
-  using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
+  using ((select auth.uid()) = user_id);
+create policy "Active users save own items"
+  on public.saved_items for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id and private.is_active_user((select auth.uid())));
+create policy "Active users remove own saved items"
+  on public.saved_items for delete
+  to authenticated
+  using ((select auth.uid()) = user_id and private.is_active_user((select auth.uid())));
 
 create table if not exists public.followed_shops (
   user_id uuid not null references public.profiles (id) on delete cascade,
@@ -748,11 +868,19 @@ alter table public.followed_shops enable row level security;
 revoke all on public.followed_shops from anon, authenticated;
 grant select, insert, delete on public.followed_shops to authenticated;
 
-create policy "Users manage own followed shops"
-  on public.followed_shops for all
+drop policy if exists "Users manage own followed shops" on public.followed_shops;
+create policy "Users view own followed shops"
+  on public.followed_shops for select
   to authenticated
-  using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
+  using ((select auth.uid()) = user_id);
+create policy "Active users follow shops"
+  on public.followed_shops for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id and private.is_active_user((select auth.uid())));
+create policy "Active users unfollow shops"
+  on public.followed_shops for delete
+  to authenticated
+  using ((select auth.uid()) = user_id and private.is_active_user((select auth.uid())));
 
 create table if not exists public.seller_applications (
   id uuid primary key default gen_random_uuid(),

@@ -330,7 +330,7 @@ async function main() {
       "Supabase env keys should be configured!"
     );
 
-    // Switch to Sign up tab and verify Buyer & Seller cards + invite-only Admin note.
+    // Switch to Sign up tab and verify no role picker (all new sign-ups start as Buyer; sellers apply in /account).
     await cdp.eval(`
       [...document.querySelectorAll('[role="tab"]')].find(b => b.textContent.trim() === 'Sign up').click()
     `);
@@ -339,8 +339,9 @@ async function main() {
       "Sign up tab active"
     );
     const signupText = await cdp.eval(`document.body.innerText`);
-    assert.ok(signupText.includes("Buyer"), "Sign up missing Buyer option");
-    assert.ok(signupText.includes("Seller"), "Sign up missing Seller option");
+    assert.ok(signupText.includes("All new accounts start as Buyer"), "Sign up missing Buyer-only note");
+    assert.ok(signupText.includes("Apply anytime from your Account page"), "Sign up missing seller application note");
+    assert.ok(!signupText.includes("Account type"), "Sign up should not show role picker");
     assert.ok(
       signupText.includes("Admin accounts are invite-only"),
       "Sign up missing invite-only Admin notice"

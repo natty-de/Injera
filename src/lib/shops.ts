@@ -81,27 +81,46 @@ export async function upsertMyShop(
   const client = getSupabaseClient();
   if (!client) return { ok: false, error: "Supabase is not configured." };
 
-  const { data, error } = await client
+  const editableFields = {
+    shop_name: input.shop_name.trim(),
+    tagline: input.tagline.trim(),
+    description: input.description.trim(),
+    region: input.region,
+    city: input.city.trim(),
+    neighborhood: input.neighborhood.trim(),
+    opening_hours: input.opening_hours.trim(),
+    pickup_note: input.pickup_note.trim(),
+    delivery_note: input.delivery_note.trim(),
+    contact_app: input.contact_app,
+    contact_handle: input.contact_handle.trim(),
+  };
+
+  // Separate insert vs update so update NEVER touches owner_id (which has no UPDATE grant).
+  const { data: existing, error: checkError } = await client
     .from("shops")
-    .upsert(
-      {
-        owner_id: ownerId,
-        shop_name: input.shop_name.trim(),
-        tagline: input.tagline.trim(),
-        description: input.description.trim(),
-        region: input.region,
-        city: input.city.trim(),
-        neighborhood: input.neighborhood.trim(),
-        opening_hours: input.opening_hours.trim(),
-        pickup_note: input.pickup_note.trim(),
-        delivery_note: input.delivery_note.trim(),
-        contact_app: input.contact_app,
-        contact_handle: input.contact_handle.trim(),
-      },
-      { onConflict: "owner_id" }
-    )
-    .select("*")
-    .single();
+    .select("owner_id")
+    .eq("owner_id", ownerId)
+    .maybeSingle();
+
+  if (checkError) {
+    return { ok: false, error: checkError.message };
+  }
+
+  const { data, error } = existing
+    ? await client
+        .from("shops")
+        .update(editableFields)
+        .eq("owner_id", ownerId)
+        .select("*")
+        .single()
+    : await client
+        .from("shops")
+        .insert({
+          owner_id: ownerId,
+          ...editableFields,
+        })
+        .select("*")
+        .single();
 
   if (error || !data) {
     return { ok: false, error: error?.message ?? "Could not save shop profile." };
