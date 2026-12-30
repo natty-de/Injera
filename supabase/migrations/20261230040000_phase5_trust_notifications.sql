@@ -153,7 +153,18 @@ grant execute on function public.reply_to_review(uuid, text) to authenticated;
 create table if not exists public.notifications (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles (id) on delete cascade,
-  kind text not null check (kind in ('order_placed', 'order_status', 'offer_received', 'offer_decision', 'review_received')),
+  kind text not null check (
+    kind in (
+      'order_placed',
+      'order_status',
+      'order_cancelled',
+      'offer_received',
+      'offer_decision',
+      'review_received',
+      'preorder_reserved',
+      'preorder_cancelled'
+    )
+  ),
   title text not null,
   body text not null default '',
   link text not null default '/home',
@@ -208,14 +219,25 @@ set search_path = ''
 as $$
 begin
   if new.status is distinct from old.status then
-    insert into public.notifications (user_id, kind, title, body, link)
-    values (
-      new.buyer_id,
-      'order_status',
-      'Order ' || new.status,
-      'Your order with ' || coalesce(nullif(trim(new.seller_name), ''), 'the shop') || ' is now ' || new.status || '.',
-      '/orders'
-    );
+    if new.status = 'cancelled' and old.status <> 'cancelled' then
+      insert into public.notifications (user_id, kind, title, body, link)
+      values (
+        new.seller_id,
+        'order_cancelled',
+        'Order cancelled',
+        coalesce(nullif(trim(new.buyer_name), ''), 'A buyer') || ' cancelled an order. Stock has been returned.',
+        '/seller/orders'
+      );
+    else
+      insert into public.notifications (user_id, kind, title, body, link)
+      values (
+        new.buyer_id,
+        'order_status',
+        'Order ' || new.status,
+        'Your order with ' || coalesce(nullif(trim(new.seller_name), ''), 'the shop') || ' is now ' || new.status || '.',
+        '/orders'
+      );
+    end if;
   end if;
   return new;
 end;

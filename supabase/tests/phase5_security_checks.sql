@@ -38,6 +38,17 @@ begin
   exception when invalid_parameter_value then null;
   end;
 
+  -- 1b. Buyer cancels pending order -> seller receives order_cancelled notification.
+  perform public.update_order_status(v_order_pending, 'cancelled', null);
+  perform set_config('request.jwt.claims', json_build_object('sub', v_seller, 'role', 'authenticated')::text, true);
+  if not exists (
+    select 1 from public.notifications
+    where user_id = v_seller and kind = 'order_cancelled'
+  ) then
+    raise exception 'FAIL: seller did not receive order_cancelled notification!';
+  end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_buyer, 'role', 'authenticated')::text, true);
+
   -- 2. Direct INSERT into reviews and notifications blocked.
   begin
     insert into public.reviews (order_id, buyer_id, seller_id, rating, comment)

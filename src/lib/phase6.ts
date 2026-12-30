@@ -31,6 +31,7 @@ export interface PreorderBatchRecord {
   region: ListingRegion;
   unit: string;
   max_qty: number;
+  max_per_buyer: number;
   reserved_qty: number;
   status: "open" | "closed";
   created_at: string;
@@ -40,9 +41,20 @@ export interface PreorderReservationRecord {
   id: string;
   batch_id: string;
   buyer_id: string;
+  buyer_name: string;
   quantity: number;
+  unit_price: number;
   note: string;
   status: "reserved" | "cancelled";
+  created_at: string;
+}
+
+export interface ListingPhotoRecord {
+  id: string;
+  listing_id: string;
+  owner_id: string;
+  url: string;
+  sort_order: number;
   created_at: string;
 }
 
@@ -61,6 +73,7 @@ export async function fetchOpenPreorderBatches(): Promise<
     batches: ((data ?? []) as Record<string, unknown>[]).map((r) => ({
       ...(r as unknown as PreorderBatchRecord),
       price: Number(r.price ?? 0),
+      max_per_buyer: Number(r.max_per_buyer ?? 5),
     })),
   };
 }
@@ -80,7 +93,13 @@ export async function reservePreorder(
   if (error || !data) {
     return { ok: false, error: friendlyPhase6Error(error?.message ?? "Could not reserve batch.") };
   }
-  return { ok: true, reservation: data as PreorderReservationRecord };
+  return {
+    ok: true,
+    reservation: {
+      ...(data as Record<string, unknown>),
+      unit_price: Number((data as Record<string, unknown>).unit_price ?? 0),
+    } as PreorderReservationRecord,
+  };
 }
 
 export async function cancelPreorder(
@@ -104,6 +123,7 @@ export async function createPreorderBatch(params: {
   region: ListingRegion;
   unit: string;
   maxQty: number;
+  maxPerBuyer?: number;
 }): Promise<{ ok: true; batch: PreorderBatchRecord } | { ok: false; error: string }> {
   const client = getSupabaseClient();
   if (!client) return { ok: false, error: "Supabase is not configured." };
@@ -118,6 +138,7 @@ export async function createPreorderBatch(params: {
       region: params.region,
       unit: params.unit.trim() || "pack of 10",
       max_qty: params.maxQty,
+      max_per_buyer: Math.max(1, Math.min(100, params.maxPerBuyer ?? 5)),
       status: "open",
     })
     .select("*")
@@ -128,7 +149,11 @@ export async function createPreorderBatch(params: {
   const r = data as Record<string, unknown>;
   return {
     ok: true,
-    batch: { ...(r as unknown as PreorderBatchRecord), price: Number(r.price ?? 0) },
+    batch: {
+      ...(r as unknown as PreorderBatchRecord),
+      price: Number(r.price ?? 0),
+      max_per_buyer: Number(r.max_per_buyer ?? 5),
+    },
   };
 }
 
@@ -142,5 +167,61 @@ export async function fetchMyPreorderReservations(): Promise<
     .select("*")
     .order("created_at", { ascending: false });
   if (error) return { ok: false, error: friendlyPhase6Error(error.message) };
-  return { ok: true, reservations: (data ?? []) as PreorderReservationRecord[] };
+  return {
+    ok: true,
+    reservations: ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+      ...(r as unknown as PreorderReservationRecord),
+      unit_price: Number(r.unit_price ?? 0),
+      buyer_name: String(r.buyer_name ?? "Buyer"),
+    })),
+  };
+}
+
+export async function fetchListingPhotos(
+  listingId: string
+): Promise<{ ok: true; photos: ListingPhotoRecord[] } | { ok: false; missing: boolean; error: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, missing: false, error: "Supabase is not configured." };
+  const { data, error } = await client
+    .from("listing_photos")
+    .select("*")
+    .eq("listing_id", listingId)
+    .order("sort_order", { ascending: true });
+  if (error) {
+    return {
+      ok: false,
+      missing: isMissingPhase4Schema(error.message),
+      error: friendlyPhase6Error(error.message),
+    };
+  }
+  return { ok: true, photos: (data ?? []) as ListingPhotoRecord[] };
+}
+
+export async function addListingPhoto(
+  listingId: string,
+  ownerId: string,
+  url: string,
+  sortOrder: number
+): Promise<{ ok: true; photo: ListingPhotoRecord } | { ok: false; error: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: "Supabase is not configured." };
+  const { data, error } = await client
+    .from("listing_photos")
+    .insert({ listing_id: listingId, owner_id: ownerId, url, sort_order: sortOrder })
+    .select("*")
+    .single();
+  if (error || !data) {
+    return { ok: false, error: friendlyPhase6Error(error?.message ?? "Could not add photo.") };
+  }
+  return { ok: true, photo: data as ListingPhotoRecord };
+}
+
+export async function deleteListingPhoto(
+  photoId: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const client = getSupabaseClient();
+  if (!client) return { ok: false, error: "Supabase is not configured." };
+  const { error } = await client.from("listing_photos").delete().eq("id", photoId);
+  if (error) return { ok: false, error: friendlyPhase6Error(error.message) };
+  return { ok: true };
 }

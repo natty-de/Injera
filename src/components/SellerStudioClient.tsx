@@ -36,6 +36,14 @@ import {
   type OrderStatus,
 } from "@/lib/orders";
 import { compressImageFile } from "@/lib/image-compress";
+import {
+  addListingPhoto,
+  deleteListingPhoto,
+  fetchListingPhotos,
+  HOLIDAY_COLLECTIONS,
+  type HolidaySlug,
+  type ListingPhotoRecord,
+} from "@/lib/phase6";
 import { fetchMyShop, upsertMyShop, type ShopFormInput } from "@/lib/shops";
 
 type StudioTab = "inventory" | "form" | "orders" | "shop";
@@ -107,6 +115,9 @@ export function SellerStudioClient() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmCancelOrder, setConfirmCancelOrder] = useState<OrderRecord | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [extraPhotos, setExtraPhotos] = useState<ListingPhotoRecord[]>([]);
+  const [extraPhotoMsg, setExtraPhotoMsg] = useState("");
+  const extraFileRef = useRef<HTMLInputElement>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -219,6 +230,8 @@ export function SellerStudioClient() {
     setPriceInput(String(nextBase.price));
     setStockInput(String(nextBase.stock_qty));
     setMaxPerBuyerInput(String(nextBase.max_per_buyer));
+    setExtraPhotos([]);
+    setExtraPhotoMsg("");
     setFormError("");
     setNotice("");
     setTab("form");
@@ -247,10 +260,17 @@ export function SellerStudioClient() {
       contact_handle: item.contact_handle,
       image_url: item.image_url,
       status: item.status,
+      collection_slug: item.collection_slug ?? null,
+      order_by_date: item.order_by_date ?? "",
     });
     setPriceInput(String(item.price));
     setStockInput(String(item.stock_qty));
     setMaxPerBuyerInput(String(item.max_per_buyer));
+    setExtraPhotoMsg("");
+    void fetchListingPhotos(item.id).then((res) => {
+      if (res.ok) setExtraPhotos(res.photos);
+      else setExtraPhotos([]);
+    });
     setFormError("");
     setNotice("");
     setTab("form");
@@ -1057,6 +1077,116 @@ export function SellerStudioClient() {
                       Caps how many units one buyer can hold across active orders (default 50).
                     </p>
                   </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="s-collection" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                        Holiday collection
+                      </label>
+                      <select
+                        id="s-collection"
+                        value={form.collection_slug ?? ""}
+                        onChange={(e) =>
+                          setForm((p) => ({
+                            ...p,
+                            collection_slug: (e.target.value || null) as HolidaySlug | null,
+                          }))
+                        }
+                        className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                      >
+                        <option value="">None</option>
+                        {HOLIDAY_COLLECTIONS.map((h) => (
+                          <option key={h.slug} value={h.slug}>
+                            {h.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="s-order-by" className="block text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                        Order-by date (optional)
+                      </label>
+                      <input
+                        id="s-order-by"
+                        type="text"
+                        value={form.order_by_date ?? ""}
+                        onChange={(e) => setForm((p) => ({ ...p, order_by_date: e.target.value }))}
+                        placeholder="e.g., Apr 20"
+                        className="mt-1.5 w-full rounded-2xl border border-foreground/20 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {editingId && user && (
+                    <div className="rounded-2xl border border-foreground/12 bg-background p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-foreground/70">
+                          Extra photos ({extraPhotos.length}/5)
+                        </p>
+                        <input
+                          ref={extraFileRef}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (!f) return;
+                            setExtraPhotoMsg("");
+                            void compressImageFile(f).then(async (comp) => {
+                              const up = await uploadListingImage(user.id, comp);
+                              if (!up.ok) {
+                                setExtraPhotoMsg(up.error);
+                                return;
+                              }
+                              const saved = await addListingPhoto(
+                                editingId,
+                                user.id,
+                                up.url,
+                                extraPhotos.length
+                              );
+                              if (!saved.ok) setExtraPhotoMsg(saved.error);
+                              else setExtraPhotos((prev) => [...prev, saved.photo]);
+                            });
+                            if (extraFileRef.current) extraFileRef.current.value = "";
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={extraPhotos.length >= 5}
+                          onClick={() => extraFileRef.current?.click()}
+                          className="rounded-full border border-foreground/20 bg-surface px-3 py-1 text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                        >
+                          + Add photo
+                        </button>
+                      </div>
+                      {extraPhotoMsg && (
+                        <p className="text-xs font-semibold text-accent">{extraPhotoMsg}</p>
+                      )}
+                      {extraPhotos.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {extraPhotos.map((ph) => (
+                            <div key={ph.id} className="relative h-16 w-20 overflow-hidden rounded-xl border border-foreground/15">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={ph.url} alt="" className="h-full w-full object-cover" />
+                              <button
+                                type="button"
+                                aria-label="Remove photo"
+                                onClick={() =>
+                                  void deleteListingPhoto(ph.id).then((r) => {
+                                    if (!r.ok) setExtraPhotoMsg(r.error);
+                                    else setExtraPhotos((prev) => prev.filter((x) => x.id !== ph.id));
+                                  })
+                                }
+                                className="absolute right-1 top-1 h-5 w-5 rounded-full bg-black/70 text-[10px] text-white cursor-pointer"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>

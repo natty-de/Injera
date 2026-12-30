@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type DragEvent } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { InjeraIcon } from "@/components/InjeraLogo";
 import { SideCart } from "@/components/SideCart";
 import { getSessionUser, subscribeToAuthChanges, type SessionUser } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
+import { useI18n } from "@/lib/i18n";
 import {
   CATEGORY_OPTIONS,
   fetchActiveListings,
@@ -19,9 +21,11 @@ import {
   type ListingRegion,
 } from "@/lib/listings";
 import { fetchAllShops, type ShopRecord } from "@/lib/shops";
+import { HOLIDAY_COLLECTIONS } from "@/lib/phase6";
 
 export function ShopClient() {
   const { items: cartItems, itemCount, addItem } = useCart();
+  const { t } = useI18n();
 
   const [user, setUser] = useState<SessionUser | null>(null);
   const [listings, setListings] = useState<ListingRecord[]>([]);
@@ -30,9 +34,13 @@ export function ShopClient() {
   const [loadError, setLoadError] = useState("");
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
+  const searchParams = useSearchParams();
+  const initialCollection = searchParams.get("collection")?.trim() ?? "";
+
   const [query, setQuery] = useState("");
   const [region, setRegion] = useState<"ALL" | ListingRegion>("ALL");
   const [category, setCategory] = useState<"ALL" | ListingCategory>("ALL");
+  const [collectionFilter, setCollectionFilter] = useState<string>(initialCollection);
   const [selectedSellerId, setSelectedSellerId] = useState<string>("ALL");
   const [cityFilter, setCityFilter] = useState("");
   const [sortBy, setSortBy] = useState<"newest" | "price-asc" | "price-desc">("newest");
@@ -130,6 +138,7 @@ export function ShopClient() {
       if (selectedSellerId !== "ALL" && item.seller_id !== selectedSellerId) return false;
       if (region !== "ALL" && item.region !== region) return false;
       if (category !== "ALL" && item.category !== category) return false;
+      if (collectionFilter && item.collection_slug !== collectionFilter) return false;
       if (cityFilter && item.city.trim().toLowerCase() !== cityFilter.toLowerCase()) return false;
       if (q) {
         const text = `${item.title} ${item.description} ${item.ingredients} ${item.origin} ${item.city} ${item.seller_name}`.toLowerCase();
@@ -140,7 +149,7 @@ export function ShopClient() {
     if (sortBy === "price-asc") return [...list].sort((a, b) => a.price - b.price);
     if (sortBy === "price-desc") return [...list].sort((a, b) => b.price - a.price);
     return list;
-  }, [listings, selectedSellerId, region, category, cityFilter, query, sortBy]);
+  }, [listings, selectedSellerId, region, category, collectionFilter, cityFilter, query, sortBy]);
 
   const qtyInCart = (listingId: string) =>
     cartItems.find((i) => i.listing_id === listingId)?.quantity ?? 0;
@@ -160,14 +169,14 @@ export function ShopClient() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">
-              Supermarket
+              {t("shop.eyebrow")}
             </p>
             <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">
               {activeShop
                 ? activeShop.shop_name
                 : selectedSellerId !== "ALL"
                   ? sellersWithItems.find((s) => s.id === selectedSellerId)?.name ?? "Shop"
-                  : "Shop Injera"}
+                  : t("shop.title")}
             </h1>
             <p className="mt-1 text-sm text-foreground/70">
               {isSellerOnly
@@ -194,7 +203,7 @@ export function ShopClient() {
                   <circle cx="19" cy="21" r="1" />
                   <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
                 </svg>
-                <span>Cart &amp; Checkout ({itemCount})</span>
+                <span>{t("shop.cartCheckout")} ({itemCount})</span>
               </Link>
             </div>
           )}
@@ -244,7 +253,7 @@ export function ShopClient() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search items, ingredients, origin, city, shop..."
+              placeholder={t("shop.searchPlaceholder")}
               className="flex-1 rounded-full border border-foreground/20 bg-background px-4 py-2 text-sm focus:border-accent focus:outline-none"
             />
             <div className="inline-flex rounded-full border border-foreground/15 bg-background p-1 text-xs font-semibold">
@@ -257,7 +266,7 @@ export function ShopClient() {
                     region === r ? "bg-foreground text-background" : "text-foreground/70"
                   }`}
                 >
-                  {r === "ALL" ? "All Regions" : r === "UK" ? "UK (£)" : "Korea (₩)"}
+                  {r === "ALL" ? t("shop.allRegions") : r === "UK" ? "UK (£)" : "Korea (₩)"}
                 </button>
               ))}
             </div>
@@ -273,7 +282,7 @@ export function ShopClient() {
                   : "border border-foreground/15 bg-background text-foreground/75"
               }`}
             >
-              All categories
+              {t("shop.allCategories")}
             </button>
             {CATEGORY_OPTIONS.map((cat) => (
               <button
@@ -290,6 +299,21 @@ export function ShopClient() {
               </button>
             ))}
 
+            {HOLIDAY_COLLECTIONS.map((h) => (
+              <button
+                key={h.slug}
+                type="button"
+                onClick={() => setCollectionFilter((prev) => (prev === h.slug ? "" : h.slug))}
+                className={`rounded-full px-3 py-1 text-xs font-semibold cursor-pointer ${
+                  collectionFilter === h.slug
+                    ? "bg-foreground text-background"
+                    : "border border-foreground/15 bg-background text-foreground/70 hover:border-accent"
+                }`}
+              >
+                {h.label}
+              </button>
+            ))}
+
             {cities.length > 0 && (
               <select
                 aria-label="Filter by city"
@@ -297,7 +321,7 @@ export function ShopClient() {
                 onChange={(e) => setCityFilter(e.target.value)}
                 className="rounded-full border border-foreground/20 bg-background px-3.5 py-1 text-xs font-semibold focus:border-accent focus:outline-none cursor-pointer"
               >
-                <option value="">All cities</option>
+                <option value="">{t("shop.allCities")}</option>
                 {cities.map((c) => (
                   <option key={c} value={c}>
                     {c}
@@ -312,9 +336,9 @@ export function ShopClient() {
               onChange={(e) => setSortBy(e.target.value as "newest" | "price-asc" | "price-desc")}
               className="rounded-full border border-foreground/20 bg-background px-3.5 py-1 text-xs font-semibold focus:border-accent focus:outline-none cursor-pointer"
             >
-              <option value="newest">Newest</option>
-              <option value="price-asc">Price: Low → High</option>
-              <option value="price-desc">Price: High → Low</option>
+              <option value="newest">{t("shop.sortNewest")}</option>
+              <option value="price-asc">{t("shop.sortPriceAsc")}</option>
+              <option value="price-desc">{t("shop.sortPriceDesc")}</option>
             </select>
 
             {sellersWithItems.length > 0 && (
@@ -366,7 +390,7 @@ export function ShopClient() {
                   <InjeraIcon className="h-14 w-14" />
                 </div>
                 <h2 className="mt-4 text-xl font-bold">
-                  {listings.length === 0 ? "No items in the shop yet" : "No items match your filter"}
+                  {listings.length === 0 ? t("shop.emptyTitle") : t("shop.noMatch")}
                 </h2>
                 <p className="mx-auto mt-2 max-w-md text-sm text-foreground/70">
                   {listings.length === 0
@@ -378,7 +402,7 @@ export function ShopClient() {
                     href="/demands"
                     className="rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-accent-ink hover:opacity-90"
                   >
-                    Post a demand
+                    {t("shop.postDemand")}
                   </Link>
                   {listings.length > 0 && (
                     <button
@@ -391,7 +415,7 @@ export function ShopClient() {
                       }}
                       className="rounded-full border border-foreground/20 bg-background px-5 py-2.5 text-sm font-semibold cursor-pointer"
                     >
-                      Reset filters
+                      {t("shop.resetFilters")}
                     </button>
                   )}
                 </div>
@@ -495,12 +519,12 @@ export function ShopClient() {
                               className="rounded-full bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition-opacity hover:opacity-90 disabled:opacity-40 cursor-pointer"
                             >
                               {outOfStock
-                                ? "Sold out"
+                                ? t("shop.soldOut")
                                 : atMax
                                   ? `Max (${inCart})`
                                   : inCart > 0
                                     ? `+ Add (${inCart})`
-                                    : "+ Add to cart"}
+                                    : t("shop.addToCart")}
                             </button>
                           )}
                         </div>

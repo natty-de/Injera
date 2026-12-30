@@ -31,6 +31,8 @@ export interface ListingRecord {
   contact_handle: string;
   image_url: string | null;
   status: ListingStatus;
+  collection_slug?: "enkutatash" | "genna" | "timkat" | "fasika" | null;
+  order_by_date?: string;
   is_hidden?: boolean;
   hidden_reason?: string;
   created_at: string;
@@ -58,6 +60,8 @@ export interface ListingFormInput {
   contact_handle: string;
   image_url: string | null;
   status: ListingStatus;
+  collection_slug?: "enkutatash" | "genna" | "timkat" | "fasika" | null;
+  order_by_date?: string;
 }
 
 export const CATEGORY_OPTIONS: {
@@ -217,6 +221,14 @@ function normalizeRow(row: Record<string, unknown>): ListingRecord {
     origin: String(row.origin ?? ""),
     ingredients: String(row.ingredients ?? ""),
     freshness_note: String(row.freshness_note ?? ""),
+    collection_slug:
+      row.collection_slug === "enkutatash" ||
+      row.collection_slug === "genna" ||
+      row.collection_slug === "timkat" ||
+      row.collection_slug === "fasika"
+        ? row.collection_slug
+        : null,
+    order_by_date: String(row.order_by_date ?? ""),
   };
 }
 
@@ -342,6 +354,8 @@ export async function createListing(
       contact_handle: input.contact_handle.trim(),
       image_url: input.image_url,
       status: input.status,
+      ...(input.collection_slug !== undefined ? { collection_slug: input.collection_slug || null } : {}),
+      ...(input.order_by_date !== undefined ? { order_by_date: input.order_by_date.trim() } : {}),
     })
     .select("*")
     .single();
@@ -382,6 +396,8 @@ export async function updateListing(
   if (input.contact_handle !== undefined) patch.contact_handle = input.contact_handle.trim();
   if (input.image_url !== undefined) patch.image_url = input.image_url;
   if (input.status !== undefined) patch.status = input.status;
+  if (input.collection_slug !== undefined) patch.collection_slug = input.collection_slug || null;
+  if (input.order_by_date !== undefined) patch.order_by_date = input.order_by_date.trim();
 
   const { data, error } = await client
     .from("listings")

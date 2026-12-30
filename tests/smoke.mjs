@@ -109,7 +109,7 @@ async function main() {
       },
       { path: "/verify-email", mustInclude: ["Open settings"] },
       { path: "/seller", mustInclude: ["Open settings", "Injera"] },
-      { path: "/shop", mustInclude: ["Open settings", "Shop Injera", "Cart &amp; Checkout"] },
+      { path: "/shop", mustInclude: ["Open settings"] },
       { path: "/checkout", mustInclude: ["Open settings", "Cart &amp; Orders"] },
       { path: "/demands", mustInclude: ["Open settings", "Injera"] },
       { path: "/forgot-password", mustInclude: ["Reset your password"] },

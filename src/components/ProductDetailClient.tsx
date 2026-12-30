@@ -9,6 +9,7 @@ import { InjeraIcon } from "@/components/InjeraLogo";
 import { ReportButton } from "@/components/ReportButton";
 import { getSessionUser, subscribeToAuthChanges, type SessionUser } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
+import { useI18n } from "@/lib/i18n";
 import {
   fetchListingById,
   formatFulfillmentLabel,
@@ -18,17 +19,21 @@ import {
   type ListingRecord,
 } from "@/lib/listings";
 import { fetchSavedItemIds, toggleSavedItem } from "@/lib/phase4";
+import { fetchListingPhotos, HOLIDAY_COLLECTIONS, type ListingPhotoRecord } from "@/lib/phase6";
 
 export function ProductDetailClient() {
   const searchParams = useSearchParams();
   const id = searchParams.get("id")?.trim() ?? "";
 
   const { items, addItem, showToast } = useCart();
+  const { t } = useI18n();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [item, setItem] = useState<ListingRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [photos, setPhotos] = useState<ListingPhotoRecord[]>([]);
+  const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
 
   const isSellerOnly = user?.role === "seller";
 
@@ -47,6 +52,12 @@ export function ProductDetailClient() {
       return;
     }
     setItem(res.listing);
+    setSelectedPhoto(null);
+    if (res.listing) {
+      void fetchListingPhotos(res.listing.id).then((pRes) => {
+        if (pRes.ok) setPhotos(pRes.photos);
+      });
+    }
     setLoading(false);
   }, [id]);
 
@@ -100,7 +111,7 @@ export function ProductDetailClient() {
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
         <div className="mb-6 flex items-center justify-between gap-3 text-sm">
           <Link href="/shop" className="font-semibold underline underline-offset-4 hover:opacity-75">
-            ← Back to Shop
+            {t("product.backToShop")}
           </Link>
           {item && (
             <button
@@ -108,7 +119,7 @@ export function ProductDetailClient() {
               onClick={() => void handleShare()}
               className="rounded-full border border-foreground/20 bg-surface px-4 py-1.5 text-xs font-semibold hover:border-accent cursor-pointer"
             >
-              Share
+              {t("product.share")}
             </button>
           )}
         </div>
@@ -130,7 +141,7 @@ export function ProductDetailClient() {
         ) : !item ? (
           <div className="rounded-[2rem] border border-dashed border-foreground/22 bg-surface p-14 text-center">
             <InjeraIcon className="mx-auto h-14 w-14" />
-            <h1 className="mt-4 text-2xl font-bold">Item not found</h1>
+            <h1 className="mt-4 text-2xl font-bold">{t("product.notFound")}</h1>
             <p className="mt-2 text-sm text-foreground/70">
               This item may have been removed or sold out.
             </p>
@@ -143,16 +154,49 @@ export function ProductDetailClient() {
           </div>
         ) : (
           <article className="grid gap-8 rounded-[2rem] border border-foreground/12 bg-surface p-5 sm:p-8 lg:grid-cols-2">
-            <div className="relative aspect-[4/3] overflow-hidden rounded-3xl bg-background">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={item.image_url || getCategoryFallbackImage(item.category)}
-                alt={item.title}
-                className="h-full w-full object-cover"
-              />
-              <span className="absolute left-4 top-4 rounded-full bg-[#FBF8F3]/92 px-3 py-1 font-mono text-xs font-bold text-[#231914]">
-                {item.region} · {item.city}
-              </span>
+            <div className="space-y-3">
+              <div className="relative aspect-[4/3] overflow-hidden rounded-3xl bg-background">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={selectedPhoto || item.image_url || getCategoryFallbackImage(item.category)}
+                  alt={item.title}
+                  className="h-full w-full object-cover"
+                />
+                <span className="absolute left-4 top-4 rounded-full bg-[#FBF8F3]/92 px-3 py-1 font-mono text-xs font-bold text-[#231914]">
+                  {item.region} · {item.city}
+                </span>
+              </div>
+              {photos.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {item.image_url && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPhoto(item.image_url)}
+                      className={`h-14 w-16 overflow-hidden rounded-xl border-2 cursor-pointer ${
+                        (selectedPhoto ?? item.image_url) === item.image_url
+                          ? "border-accent"
+                          : "border-transparent"
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={item.image_url} alt="" className="h-full w-full object-cover" />
+                    </button>
+                  )}
+                  {photos.map((ph) => (
+                    <button
+                      key={ph.id}
+                      type="button"
+                      onClick={() => setSelectedPhoto(ph.url)}
+                      className={`h-14 w-16 overflow-hidden rounded-xl border-2 cursor-pointer ${
+                        selectedPhoto === ph.url ? "border-accent" : "border-transparent"
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={ph.url} alt="" className="h-full w-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="flex flex-col">
@@ -178,6 +222,13 @@ export function ProductDetailClient() {
               </div>
 
               <h1 className="mt-2 text-3xl font-bold tracking-tight">{item.title}</h1>
+              {item.collection_slug && (
+                <p className="mt-2 inline-flex w-fit items-center gap-1.5 rounded-full bg-accent/15 px-3 py-1 text-xs font-semibold text-accent">
+                  {HOLIDAY_COLLECTIONS.find((h) => h.slug === item.collection_slug)?.label ??
+                    item.collection_slug}
+                  {item.order_by_date ? ` · Order by ${item.order_by_date}` : ""}
+                </p>
+              )}
               <p className="mt-3 text-3xl font-bold text-accent">
                 {formatListingPrice(item.price, item.region)}{" "}
                 <span className="text-sm font-normal text-foreground/65">/ {item.unit}</span>
@@ -191,34 +242,34 @@ export function ProductDetailClient() {
 
               <dl className="mt-6 grid grid-cols-2 gap-3 rounded-2xl border border-foreground/12 bg-background p-4 text-xs">
                 <div>
-                  <dt className="text-foreground/55">Handover</dt>
+                  <dt className="text-foreground/55">{t("product.handover")}</dt>
                   <dd className="mt-0.5 font-semibold">{formatFulfillmentLabel(item.fulfillment)}</dd>
                 </div>
                 <div>
-                  <dt className="text-foreground/55">Schedule</dt>
+                  <dt className="text-foreground/55">{t("product.schedule")}</dt>
                   <dd className="mt-0.5 font-semibold">{item.schedule || "Ask seller"}</dd>
                 </div>
                 {item.origin && (
                   <div>
-                    <dt className="text-foreground/55">Origin</dt>
+                    <dt className="text-foreground/55">{t("product.origin")}</dt>
                     <dd className="mt-0.5 font-semibold">{item.origin}</dd>
                   </div>
                 )}
                 <div>
-                  <dt className="text-foreground/55">Order limit</dt>
+                  <dt className="text-foreground/55">{t("product.orderLimit")}</dt>
                   <dd className="mt-0.5 font-semibold">
                     Max {item.max_per_buyer} per buyer
                   </dd>
                 </div>
                 {item.freshness_note && (
                   <div>
-                    <dt className="text-foreground/55">Freshness</dt>
+                    <dt className="text-foreground/55">{t("product.freshness")}</dt>
                     <dd className="mt-0.5 font-semibold">{item.freshness_note}</dd>
                   </div>
                 )}
                 {item.ingredients && (
                   <div className="col-span-2">
-                    <dt className="text-foreground/55">Ingredients</dt>
+                    <dt className="text-foreground/55">{t("product.ingredients")}</dt>
                     <dd className="mt-0.5 font-semibold">{item.ingredients}</dd>
                   </div>
                 )}
@@ -227,7 +278,7 @@ export function ProductDetailClient() {
               <div className="mt-5 space-y-3 rounded-2xl border border-foreground/12 bg-background px-4 py-3 text-sm">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-[11px] uppercase tracking-wider text-foreground/55">Sold by</p>
+                    <p className="text-[11px] uppercase tracking-wider text-foreground/55">{t("product.soldBy")}</p>
                     <Link
                       href={`/store?id=${encodeURIComponent(item.seller_id)}`}
                       className="font-bold underline underline-offset-4 hover:text-accent"
@@ -263,13 +314,13 @@ export function ProductDetailClient() {
                           : `Max in cart (${inCart})`
                         : inCart > 0
                           ? `Add another (${inCart} in cart)`
-                          : "Add to cart"}
+                          : t("product.addToCart")}
                   </button>
                   <Link
                     href="/checkout"
                     className="rounded-full border border-foreground/20 bg-background px-6 py-3 text-sm font-semibold hover:border-accent"
                   >
-                    View Cart
+                    {t("product.viewCart")}
                   </Link>
                   {user && (
                     <button

@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { InjeraIcon } from "@/components/InjeraLogo";
 import { getSessionUser, subscribeToAuthChanges, type SessionUser } from "@/lib/auth";
 import { useCart, type CartEntry } from "@/lib/cart";
+import { useI18n } from "@/lib/i18n";
 import {
   fetchActiveListings,
   formatListingPrice,
@@ -36,6 +37,7 @@ interface SellerCartGroup {
 export function CheckoutClient() {
   const { items, updateQty, removeItem, clearSeller, syncWithListings, showToast } =
     useCart();
+  const { t } = useI18n();
 
   const [user, setUser] = useState<SessionUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -214,15 +216,15 @@ export function CheckoutClient() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">
-              Checkout
+              {t("checkout.eyebrow")}
             </p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight">Cart &amp; Orders</h1>
+            <h1 className="mt-1 text-3xl font-bold tracking-tight">{t("checkout.title")}</h1>
           </div>
           <Link
             href="/shop"
             className="text-sm font-semibold underline underline-offset-4 hover:opacity-75"
           >
-            ← Continue shopping
+            {t("checkout.continue")}
           </Link>
         </div>
 
@@ -234,7 +236,7 @@ export function CheckoutClient() {
               tab === "cart" ? "bg-foreground text-background" : "text-foreground/70"
             }`}
           >
-            Cart ({items.reduce((s, i) => s + i.quantity, 0)})
+            {t("checkout.tabCart")} ({items.reduce((s, i) => s + i.quantity, 0)})
           </button>
           <button
             type="button"
@@ -243,7 +245,7 @@ export function CheckoutClient() {
               tab === "orders" ? "bg-foreground text-background" : "text-foreground/70"
             }`}
           >
-            My Orders ({orders.length})
+            {t("checkout.tabOrders")} ({orders.length})
           </button>
         </div>
 
@@ -274,7 +276,7 @@ export function CheckoutClient() {
               <div className="mx-auto inline-flex items-center justify-center">
                 <InjeraIcon className="h-14 w-14" />
               </div>
-              <h2 className="mt-4 text-xl font-bold">Your cart is empty</h2>
+              <h2 className="mt-4 text-xl font-bold">{t("checkout.emptyTitle")}</h2>
               <p className="mt-2 text-sm text-foreground/70">
                 Browse the Shop to add fresh injera, spices, and traditional goods.
               </p>
@@ -282,7 +284,7 @@ export function CheckoutClient() {
                 href="/shop"
                 className="mt-6 inline-flex rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-accent-ink hover:opacity-90"
               >
-                Go to Shop
+                {t("checkout.goShop")}
               </Link>
             </div>
           ) : (
@@ -388,7 +390,7 @@ export function CheckoutClient() {
                     <div className="mt-4 grid gap-4 border-t border-foreground/12 pt-4 sm:grid-cols-2">
                       <div>
                         <p className="text-xs font-semibold uppercase tracking-wider text-foreground/65">
-                          Handover
+                          {t("checkout.handover")}
                         </p>
                         <div className="mt-2 flex flex-wrap gap-2">
                           {group.allowedHandover.map((m) => (
@@ -407,7 +409,7 @@ export function CheckoutClient() {
                                   : "border-foreground/15 bg-background"
                               }`}
                             >
-                              {m === "pickup" ? "Local pickup" : "Delivery"}
+                              {m === "pickup" ? t("checkout.pickup") : t("checkout.delivery")}
                             </button>
                           ))}
                         </div>
@@ -415,7 +417,7 @@ export function CheckoutClient() {
 
                       <div>
                         <label className="block text-xs font-semibold uppercase tracking-wider text-foreground/65">
-                          Payment method
+                          {t("checkout.paymentMethod")}
                         </label>
                         <select
                           value={paymentMethod}
@@ -473,7 +475,7 @@ export function CheckoutClient() {
 
                     <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <p className="text-xs text-foreground/60">Order total</p>
+                        <p className="text-xs text-foreground/60">{t("checkout.orderTotal")}</p>
                         <p className="text-2xl font-bold">
                           {formatListingPrice(group.subtotal, group.region)}
                         </p>
@@ -484,7 +486,7 @@ export function CheckoutClient() {
                           href="/login"
                           className="rounded-full bg-accent px-6 py-3 text-sm font-semibold text-accent-ink hover:opacity-90"
                         >
-                          Sign in to place order
+                          {t("checkout.signInOrder")}
                         </Link>
                       ) : (
                         <button

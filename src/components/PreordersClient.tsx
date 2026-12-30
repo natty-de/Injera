@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { getSessionUser, subscribeToAuthChanges, type SessionUser } from "@/lib/auth";
 import { formatListingPrice } from "@/lib/listings";
@@ -27,6 +27,7 @@ export function PreordersClient() {
   const [region, setRegion] = useState<"UK" | "KR">("UK");
   const [price, setPrice] = useState("12");
   const [maxQty, setMaxQty] = useState("20");
+  const [maxPerBuyer, setMaxPerBuyer] = useState("5");
   const [creating, setCreating] = useState(false);
 
   const loadAll = useCallback(async (sessionUser: SessionUser | null) => {
@@ -42,6 +43,8 @@ export function PreordersClient() {
     if (sessionUser) {
       const rRes = await fetchMyPreorderReservations();
       if (rRes.ok) setReservations(rRes.reservations);
+    } else {
+      setReservations([]);
     }
     setLoading(false);
   }, []);
@@ -79,6 +82,7 @@ export function PreordersClient() {
       region,
       unit: "pack of 10",
       maxQty: Math.max(1, Math.floor(Number(maxQty) || 20)),
+      maxPerBuyer: Math.max(1, Math.min(100, Math.floor(Number(maxPerBuyer) || 5))),
     });
     setCreating(false);
     if (!res.ok) {
@@ -88,6 +92,24 @@ export function PreordersClient() {
     setBatches((p) => [res.batch, ...p]);
     setNotice("Weekly baking batch published!");
   }
+
+  const batchById = useMemo(
+    () => new Map(batches.map((b) => [b.id, b])),
+    [batches]
+  );
+
+  const myBuyerReservations = useMemo(
+    () => (user ? reservations.filter((r) => r.buyer_id === user.id) : []),
+    [reservations, user]
+  );
+
+  const sellerReservations = useMemo(
+    () =>
+      user
+        ? reservations.filter((r) => batchById.get(r.batch_id)?.seller_id === user.id)
+        : [],
+    [reservations, batchById, user]
+  );
 
   const canCreate = user && (user.role === "seller" || user.role === "admin");
 
@@ -126,7 +148,7 @@ export function PreordersClient() {
         {canCreate && (
           <form
             onSubmit={handleCreateBatch}
-            className="grid gap-3 rounded-3xl border border-foreground/12 bg-surface p-5 sm:grid-cols-2 lg:grid-cols-6"
+            className="grid gap-3 rounded-3xl border border-foreground/12 bg-surface p-5 sm:grid-cols-2 lg:grid-cols-7"
           >
             <input
               required
@@ -153,9 +175,11 @@ export function PreordersClient() {
             <input
               type="number"
               min="1"
+              step="0.01"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
               placeholder="Price"
+              aria-label="Unit price"
               className="rounded-2xl border border-foreground/20 bg-background px-3 py-2 text-sm"
             />
             <div className="flex gap-2">
@@ -165,17 +189,30 @@ export function PreordersClient() {
                 max="500"
                 value={maxQty}
                 onChange={(e) => setMaxQty(e.target.value)}
-                placeholder="Limit"
-                className="w-20 rounded-2xl border border-foreground/20 bg-background px-3 py-2 text-sm"
+                placeholder="Batch max"
+                aria-label="Total batch limit"
+                title="Total batch limit"
+                className="w-full rounded-2xl border border-foreground/20 bg-background px-3 py-2 text-sm"
               />
-              <button
-                type="submit"
-                disabled={creating}
-                className="flex-1 rounded-full bg-accent px-4 py-2 text-xs font-semibold text-accent-ink cursor-pointer"
-              >
-                Post
-              </button>
+              <input
+                type="number"
+                min="1"
+                max="100"
+                value={maxPerBuyer}
+                onChange={(e) => setMaxPerBuyer(e.target.value)}
+                placeholder="Per buyer"
+                aria-label="Per-buyer limit"
+                title="Per-buyer limit (default 5)"
+                className="w-full rounded-2xl border border-foreground/20 bg-background px-3 py-2 text-sm"
+              />
             </div>
+            <button
+              type="submit"
+              disabled={creating}
+              className="rounded-full bg-accent px-4 py-2 text-xs font-semibold text-accent-ink cursor-pointer"
+            >
+              {creating ? "Saving..." : "Post batch"}
+            </button>
           </form>
         )}
 
@@ -206,7 +243,8 @@ export function PreordersClient() {
                     </span>
                   </div>
                   <p className="text-xs text-foreground/65">
-                    Order by {new Date(batch.order_by_at).toLocaleDateString()} · {batch.unit}
+                    Order by {new Date(batch.order_by_at).toLocaleDateString()} · {batch.unit} · max{" "}
+                    {batch.max_per_buyer}/buyer
                   </p>
                   <div className="flex items-center justify-between pt-2 border-t border-foreground/12">
                     <span className="text-xl font-bold text-accent">
@@ -237,34 +275,76 @@ export function PreordersClient() {
           </div>
         )}
 
-        {reservations.length > 0 && (
+        {/* Buyer's own reservations (shows saved unit_price & total) */}
+        {myBuyerReservations.length > 0 && (
           <section className="rounded-3xl border border-foreground/12 bg-surface p-6">
             <h2 className="text-lg font-bold">My reservations</h2>
             <ul className="mt-3 divide-y divide-foreground/10 text-sm">
-              {reservations.map((res) => (
-                <li key={res.id} className="flex items-center justify-between gap-2 py-2.5">
-                  <span>
-                    {res.quantity}× batch · <span className="uppercase text-xs font-bold">{res.status}</span>
-                  </span>
-                  {res.status === "reserved" && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void cancelPreorder(res.id).then((r) => {
-                          if (!r.ok) setError(r.error);
-                          else {
-                            setNotice("Reservation cancelled.");
-                            void loadAll(user);
-                          }
-                        })
-                      }
-                      className="rounded-full border border-foreground/20 px-3 py-1 text-xs font-semibold cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </li>
-              ))}
+              {myBuyerReservations.map((res) => {
+                const batch = batchById.get(res.batch_id);
+                const rgn = batch?.region ?? "UK";
+                return (
+                  <li key={res.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                    <div>
+                      <p className="font-semibold">
+                        {batch?.title ?? "Baking batch"} · {res.quantity}×{" "}
+                        {formatListingPrice(res.unit_price, rgn)} ={" "}
+                        <span className="text-accent">
+                          {formatListingPrice(res.unit_price * res.quantity, rgn)}
+                        </span>
+                      </p>
+                      <p className="text-xs text-foreground/60 uppercase font-bold">{res.status}</p>
+                    </div>
+                    {res.status === "reserved" && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void cancelPreorder(res.id).then((r) => {
+                            if (!r.ok) setError(r.error);
+                            else {
+                              setNotice("Reservation cancelled.");
+                              void loadAll(user);
+                            }
+                          })
+                        }
+                        className="rounded-full border border-foreground/20 px-3 py-1 text-xs font-semibold cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
+        {/* Seller view: who reserved what (with saved unit_price & total) */}
+        {sellerReservations.length > 0 && (
+          <section className="rounded-3xl border border-accent/35 bg-surface p-6">
+            <h2 className="text-lg font-bold">Reservations on your batches ({sellerReservations.length})</h2>
+            <ul className="mt-3 divide-y divide-foreground/10 text-sm">
+              {sellerReservations.map((res) => {
+                const batch = batchById.get(res.batch_id);
+                const rgn = batch?.region ?? "UK";
+                return (
+                  <li key={res.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                    <div>
+                      <p className="font-bold">
+                        {res.buyer_name} — {res.quantity}× {batch?.title ?? "Batch"}
+                      </p>
+                      <p className="text-xs text-foreground/65">
+                        {formatListingPrice(res.unit_price, rgn)} each · Total{" "}
+                        {formatListingPrice(res.unit_price * res.quantity, rgn)}
+                        {res.note ? ` · Note: ${res.note}` : ""}
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-background px-3 py-1 text-xs font-bold uppercase">
+                      {res.status}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
           </section>
         )}

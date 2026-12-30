@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { RoleGate } from "@/components/RoleGate";
 import { getSessionUser, subscribeToAuthChanges, type SessionUser } from "@/lib/auth";
 import { useCart } from "@/lib/cart";
+import { useI18n } from "@/lib/i18n";
 import { fetchActiveListings, formatListingPrice } from "@/lib/listings";
 import {
   fetchBuyerOrders,
@@ -21,6 +22,7 @@ const TIMELINE_STEPS = ["pending", "confirmed", "ready", "completed"] as const;
 
 export function BuyerOrdersClient() {
   const { addItem, showToast } = useCart();
+  const { t } = useI18n();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -121,15 +123,15 @@ export function BuyerOrdersClient() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">
-              Buyer
+              {t("orders.eyebrow")}
             </p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight">My Orders</h1>
+            <h1 className="mt-1 text-3xl font-bold tracking-tight">{t("orders.title")}</h1>
           </div>
           <Link
             href="/shop"
             className="rounded-full bg-accent px-5 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
           >
-            Browse Shop
+            {t("orders.browseShop")}
           </Link>
         </div>
 
@@ -155,7 +157,7 @@ export function BuyerOrdersClient() {
           <div className="mt-6 h-52 animate-pulse rounded-3xl bg-surface" />
         ) : orders.length === 0 ? (
           <div className="mt-8 rounded-[2rem] border border-dashed border-foreground/22 bg-surface p-14 text-center">
-            <h2 className="text-lg font-bold">No orders yet</h2>
+            <h2 className="text-lg font-bold">{t("orders.emptyTitle")}</h2>
             <p className="mt-2 text-sm text-foreground/70">
               When you place an order in Checkout, its live progress will appear here.
             </p>
@@ -246,7 +248,7 @@ export function BuyerOrdersClient() {
                         }}
                         className="rounded-full bg-accent px-4 py-1.5 text-xs font-semibold text-accent-ink cursor-pointer"
                       >
-                        Leave review
+                        {t("orders.leaveReview")}
                       </button>
                     )}
                     <button
@@ -254,7 +256,7 @@ export function BuyerOrdersClient() {
                       onClick={() => void handleOrderAgain(order)}
                       className="rounded-full border border-foreground/20 bg-background px-4 py-1.5 text-xs font-semibold hover:border-accent cursor-pointer"
                     >
-                      Order again
+                      {t("orders.orderAgain")}
                     </button>
                     {order.status === "pending" && (
                       <button
@@ -262,7 +264,7 @@ export function BuyerOrdersClient() {
                         onClick={() => setCancelTarget(order)}
                         className="rounded-full px-4 py-1.5 text-xs font-semibold text-foreground/65 hover:text-foreground cursor-pointer"
                       >
-                        Cancel
+                        {t("orders.cancel")}
                       </button>
                     )}
                   </div>

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { InjeraIcon } from "@/components/InjeraLogo";
 import { assetPath } from "@/lib/asset";
+import { useI18n } from "@/lib/i18n";
 import {
   CATEGORY_OPTIONS,
   fetchActiveListings,
@@ -72,6 +73,7 @@ const TRUST_HIGHLIGHTS = [
 ];
 
 export function StandardHome() {
+  const { t } = useI18n();
   const [listings, setListings] = useState<ListingRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -134,15 +136,20 @@ export function StandardHome() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold uppercase tracking-wider text-accent">
-              Collections
+              {t("home.collections")}
             </span>
-            {["Enkutatash", "Genna", "Timkat", "Fasika"].map((h) => (
+            {[
+              { slug: "enkutatash", label: "Enkutatash" },
+              { slug: "genna", label: "Genna" },
+              { slug: "timkat", label: "Timkat" },
+              { slug: "fasika", label: "Fasika" },
+            ].map((h) => (
               <Link
-                key={h}
-                href="/shop"
+                key={h.slug}
+                href={`/shop?collection=${h.slug}`}
                 className="rounded-full border border-foreground/15 bg-background px-2.5 py-0.5 font-medium hover:border-accent"
               >
-                {h}
+                {h.label}
               </Link>
             ))}
           </div>
@@ -150,7 +157,7 @@ export function StandardHome() {
             href="/preorders"
             className="font-semibold text-accent underline underline-offset-4 hover:opacity-80"
           >
-            Weekly Injera Pre-orders →
+            {t("home.weeklyPreorders")}
           </Link>
         </div>
       </div>

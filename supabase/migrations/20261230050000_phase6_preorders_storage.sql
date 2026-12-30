@@ -21,10 +21,50 @@ create table if not exists public.listing_photos (
   id uuid primary key default gen_random_uuid(),
   listing_id uuid not null references public.listings (id) on delete cascade,
   owner_id uuid not null references public.profiles (id) on delete cascade,
-  url text not null check (char_length(url) <= 1000),
+  url text not null check (
+    char_length(url) <= 1000
+    and url ~ '^https://wxbobigbsckfipukggfe\.supabase\.co/storage/v1/object/public/listing-images/[0-9a-fA-F-]{36}/[^[:space:]]+$'
+  ),
   sort_order integer not null default 0 check (sort_order >= 0),
   created_at timestamptz not null default now()
 );
+
+create or replace function private.enforce_listing_photo_rules()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_count integer;
+  v_prefix text;
+begin
+  -- Serialize inserts per listing so simultaneous uploads cannot exceed 5 photos.
+  perform 1 from public.listings l where l.id = new.listing_id for update;
+
+  select count(*) into v_count
+  from public.listing_photos p
+  where p.listing_id = new.listing_id;
+
+  if v_count >= 5 then
+    raise exception 'Maximum 5 photos allowed per item.' using errcode = '22023';
+  end if;
+
+  v_prefix := 'https://wxbobigbsckfipukggfe.supabase.co/storage/v1/object/public/listing-images/' || new.owner_id::text || '/';
+  if left(new.url, char_length(v_prefix)) <> v_prefix then
+    raise exception 'Photo URL must belong to your folder in the listing-images bucket.' using errcode = '42501';
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke execute on function private.enforce_listing_photo_rules() from public, anon;
+
+drop trigger if exists listing_photos_enforce_rules on public.listing_photos;
+create trigger listing_photos_enforce_rules
+  before insert on public.listing_photos
+  for each row execute function private.enforce_listing_photo_rules();
 
 create index if not exists listing_photos_listing_idx on public.listing_photos (listing_id, sort_order asc);
 
@@ -139,6 +179,7 @@ create table if not exists public.preorder_batches (
   region text not null check (region in ('UK', 'KR')),
   unit text not null default 'pack of 10' check (char_length(trim(unit)) between 1 and 40),
   max_qty integer not null check (max_qty between 1 and 500),
+  max_per_buyer integer not null default 5 check (max_per_buyer between 1 and 100),
   reserved_qty integer not null default 0 check (reserved_qty >= 0 and reserved_qty <= max_qty),
   status text not null default 'open' check (status in ('open', 'closed')),
   is_hidden boolean not null default false,
@@ -151,9 +192,9 @@ create index if not exists preorder_batches_open_idx on public.preorder_batches 
 alter table public.preorder_batches enable row level security;
 revoke all on public.preorder_batches from anon, authenticated;
 grant select on public.preorder_batches to anon, authenticated;
-grant insert (seller_id, title, bake_day, order_by_at, price, region, unit, max_qty, status)
+grant insert (seller_id, title, bake_day, order_by_at, price, region, unit, max_qty, max_per_buyer, status)
   on public.preorder_batches to authenticated;
-grant update (title, bake_day, order_by_at, price, region, unit, max_qty, status, updated_at)
+grant update (title, bake_day, order_by_at, price, region, unit, max_qty, max_per_buyer, status, updated_at)
   on public.preorder_batches to authenticated;
 
 create trigger preorder_batches_set_updated_at
@@ -207,7 +248,9 @@ create table if not exists public.preorder_reservations (
   id uuid primary key default gen_random_uuid(),
   batch_id uuid not null references public.preorder_batches (id) on delete cascade,
   buyer_id uuid not null references public.profiles (id) on delete cascade,
+  buyer_name text not null default '',
   quantity integer not null check (quantity > 0),
+  unit_price numeric(12, 2) not null check (unit_price >= 0),
   note text not null default '' check (char_length(note) <= 300),
   status text not null default 'reserved' check (status in ('reserved', 'cancelled')),
   created_at timestamptz not null default now(),
@@ -251,6 +294,8 @@ set search_path = ''
 as $$
 declare
   v_uid uuid;
+  v_buyer_name text;
+  v_already_reserved integer;
   v_batch public.preorder_batches;
   v_res public.preorder_reservations;
 begin
@@ -265,7 +310,7 @@ begin
     raise exception 'Quantity must be at least 1.' using errcode = '22023';
   end if;
 
-  -- Lock batch row FOR UPDATE so simultaneous reservations can NEVER exceed max_qty.
+  -- Lock batch row FOR UPDATE so simultaneous reservations can NEVER exceed max_qty or max_per_buyer.
   select * into v_batch
   from public.preorder_batches b
   where b.id = p_batch_id
@@ -286,16 +331,32 @@ begin
   if v_batch.order_by_at <= now() then
     raise exception 'The order-by deadline for this batch has passed.' using errcode = '22023';
   end if;
+
+  -- Enforce per-buyer limit across ALL active reservations for this batch.
+  select coalesce(sum(r.quantity), 0)::integer into v_already_reserved
+  from public.preorder_reservations r
+  where r.batch_id = p_batch_id
+    and r.buyer_id = v_uid
+    and r.status = 'reserved';
+
+  if v_already_reserved + p_quantity > v_batch.max_per_buyer then
+    raise exception 'Per-buyer limit reached: max % per buyer for this batch (% already reserved).', v_batch.max_per_buyer, v_already_reserved using errcode = '22023';
+  end if;
+
   if v_batch.reserved_qty + p_quantity > v_batch.max_qty then
     raise exception 'Not enough places left in this batch (% left).', (v_batch.max_qty - v_batch.reserved_qty) using errcode = '22023';
   end if;
+
+  select coalesce(nullif(trim(p.full_name), ''), 'Buyer') into v_buyer_name
+  from public.profiles p
+  where p.id = v_uid;
 
   update public.preorder_batches
   set reserved_qty = reserved_qty + p_quantity
   where id = p_batch_id;
 
-  insert into public.preorder_reservations (batch_id, buyer_id, quantity, note, status)
-  values (p_batch_id, v_uid, p_quantity, left(trim(coalesce(p_note, '')), 300), 'reserved')
+  insert into public.preorder_reservations (batch_id, buyer_id, buyer_name, quantity, unit_price, note, status)
+  values (p_batch_id, v_uid, coalesce(v_buyer_name, 'Buyer'), p_quantity, v_batch.price, left(trim(coalesce(p_note, '')), 300), 'reserved')
   returning * into v_res;
 
   return v_res;
@@ -362,3 +423,75 @@ $$;
 
 revoke execute on function public.cancel_preorder(uuid) from public, anon;
 grant execute on function public.cancel_preorder(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 4. Notification triggers for pre-order reservations & cancellations
+-- ---------------------------------------------------------------------------
+create or replace function private.notify_preorder_reserved()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_seller_id uuid;
+  v_title text;
+begin
+  select b.seller_id, b.title into v_seller_id, v_title
+  from public.preorder_batches b where b.id = new.batch_id;
+
+  if v_seller_id is not null then
+    insert into public.notifications (user_id, kind, title, body, link)
+    values (
+      v_seller_id,
+      'preorder_reserved',
+      'New pre-order reservation',
+      coalesce(nullif(trim(new.buyer_name), ''), 'A buyer') || ' reserved ' || new.quantity || '× "' || coalesce(v_title, 'batch') || '".',
+      '/preorders'
+    );
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function private.notify_preorder_cancelled()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_seller_id uuid;
+  v_title text;
+begin
+  if new.status = 'cancelled' and old.status = 'reserved' then
+    select b.seller_id, b.title into v_seller_id, v_title
+    from public.preorder_batches b where b.id = new.batch_id;
+
+    if v_seller_id is not null then
+      insert into public.notifications (user_id, kind, title, body, link)
+      values (
+        v_seller_id,
+        'preorder_cancelled',
+        'Pre-order cancelled',
+        coalesce(nullif(trim(new.buyer_name), ''), 'A buyer') || ' cancelled ' || new.quantity || '× "' || coalesce(v_title, 'batch') || '".',
+        '/preorders'
+      );
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function private.notify_preorder_reserved() from public, anon;
+revoke execute on function private.notify_preorder_cancelled() from public, anon;
+
+drop trigger if exists preorder_reservations_notify_reserved on public.preorder_reservations;
+create trigger preorder_reservations_notify_reserved
+  after insert on public.preorder_reservations
+  for each row execute function private.notify_preorder_reserved();
+
+drop trigger if exists preorder_reservations_notify_cancelled on public.preorder_reservations;
+create trigger preorder_reservations_notify_cancelled
+  after update of status on public.preorder_reservations
+  for each row execute function private.notify_preorder_cancelled();
